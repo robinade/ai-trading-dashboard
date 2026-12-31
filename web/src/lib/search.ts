@@ -1,3 +1,4 @@
+import { codeOf, knownCodes } from './stocks';
 import type { J } from './data';
 import { isDoc } from './data';
 import { mdSections } from './parse';
@@ -87,6 +88,15 @@ export function pageFor(file: string, path: Path, data: J): string | null {
       return to(['accounts'], { m, a: a === 'team' ? 'team' : undefined });
     case 'signals.json':
       return to(['signals'], { m, t: c === 'strategies' ? d : undefined });
+    case 'stocks.json': {
+      let at = data;
+      for (const k of path) {
+        at = at?.[k];
+        const code = [codeOf(k), codeOf(at?.symbol ?? at?.ticker ?? at?.code)].find((x) => knownCodes.includes(x));
+        if (code) return to(['stocks', code]);
+      }
+      return to(['stocks']);
+    }
     case 'decisions.json':
       return to(['meetings'], { tab: 'decisions' });
     case 'meetings.json': {
