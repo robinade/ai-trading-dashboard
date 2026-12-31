@@ -5,8 +5,8 @@ import { plain } from '../lib/parse';
 import { useParam } from '../lib/router';
 import { indexFile, pageFor, query, rawHref, type Entry } from '../lib/search';
 import { Empty, PageHead } from '../ui/bits';
-import { koName } from '../lib/stocks';
-import { stockHref, useCodes } from '../ui/names';
+import { findStocks } from '../lib/stocks';
+import { stockHref, useCodes, useStocks } from '../ui/names';
 
 const built = new Map<string, { data: unknown; entries: Entry[] }>();
 
@@ -14,6 +14,7 @@ export function Search() {
   const idx = useFile('index.json');
   useStore();
   const codes = useCodes();
+  const { stocks } = useStocks(true);
   const [q, setQ] = useParam('q', '');
   const [only, setOnly] = useParam('f', '');
   const [text, setText] = useState(q);
@@ -55,7 +56,7 @@ export function Search() {
       .sort((a, b) => (b.hits[0].weight - a.hits[0].weight) || a.hits.length - b.hits.length);
   }, [dq, ready.join(), codes]);
   const total = groups.reduce((a, g) => a + g.hits.length, 0);
-  const companies = dq.trim() ? [...new Set(dq.trim().split(/\s+/).flatMap((t) => [t.toUpperCase(), ...codes(t.toLowerCase()).map((c) => c.toUpperCase())]))].filter((c) => koName(c)) : [];
+  const companies = dq.trim() ? findStocks([...stocks.values()], dq).slice(0, 12) : [];
   const terms = dq.toLowerCase().split(/\s+/).filter(Boolean).flatMap((t) => [t, ...codes(t)]);
 
   return (
@@ -72,7 +73,7 @@ export function Search() {
       {companies.length > 0 && (
         <section className="section">
           <div className="section-head"><h2>종목 화면</h2></div>
-          <ul className="links">{companies.map((c) => <li key={c}><a href={stockHref(c)}>{koName(c)}</a> <small>{c}</small></li>)}</ul>
+          <ul className="links">{companies.map((s) => <li key={s.code}><a href={stockHref(s.code)}>{s.name}</a> <small>{s.code}</small></li>)}</ul>
         </section>
       )}
       {groups.length > 1 && (

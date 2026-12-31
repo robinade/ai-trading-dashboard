@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cell, money, pct } from './format';
 import { baselineLines, dsr, lessonLines, luckSharpe, mdSections, mdTables } from './parse';
 import { at, decodeAt, encodeAt, indexFile, query } from './search';
-import { buildStocks, codeOf, knownCodes, mentions, pricePoints, stockRecords } from './stocks';
+import { buildStocks, codeOf, featured, findStocks, historyOf, indexesOf, isCode, knownCodes, mentions, newsNames, pricePoints, signalsOf, stockRecords } from './stocks';
 import { niceScale } from '../ui/Chart';
 
 describe('format', () => {
@@ -94,5 +94,45 @@ describe('companies', () => {
     expect(pricePoints(m.get('005930')!, [{ timestamp: '2026-01-05T00:00', close: 11 }])).toEqual([{ d: '2026-01-02', v: 10 }, { d: '2026-01-05', v: 11 }]);
     expect(stockRecords({ markets: { us: { AAPL: { last: 1 } } } }).get('AAPL')).toEqual({ last: 1 });
     for (const bad of [null, {}, [], 'x', { stocks: 3 }]) expect(buildStocks(bad, bad, bad).size).toBe(50);
+  });
+});
+
+describe('large universe', () => {
+  const file = { stocks: Array.from({ length: 870 }, (_, i) => ({ symbol: i < 520 ? `Q${String.fromCharCode(65 + (i % 26), 65 + Math.floor(i / 26))}` : `${500000 + i}.KS`, name: i === 600 ? '에코프로비엠' : i === 601 ? '에코프로' : i === 602 ? '대상' : `회사${i}번`, price: 10, market_cap: i, indices: [i < 520 ? 'SP500' : 'KOSPI200'], signals: i === 3 ? { T1: 'BUY', T2: null, T3: 'none' } : null })) };
+  const map = buildStocks({}, {}, file);
+  const list = [...map.values()].filter((s) => !s.etf);
+
+  it('builds every company and picks a bounded set of tiles, active ones first', () => {
+    expect(list.length).toBe(920);
+    const tiles = featured(list.filter((s) => s.market === 'us'), 30);
+    expect(tiles).toHaveLength(30);
+    expect(tiles.some((s) => s.signals.length === 1)).toBe(true);
+  });
+  it('finds companies by name or code, exact first', () => {
+    expect(findStocks(list, '에코프로').map((s) => s.name)).toEqual(['에코프로', '에코프로비엠']);
+    expect(findStocks(list, 'brk.b')[0].code).toBe('BRK-B');
+  });
+  it('reads index names and signals in several shapes', () => {
+    expect(indexesOf({ indices: ['sp500', 'NASDAQ-100'] })).toEqual(['S&P 500', '나스닥 100']);
+    expect(indexesOf({ index: 'KOSDAQ150' })).toEqual(['KOSDAQ 150']);
+    expect(indexesOf({ universes: { kospi_200: true, sp500: false } })).toEqual(['KOSPI 200']);
+    expect(signalsOf({ signals: [{ trader: 'T2', signal: 'BUY' }, { trader: 'T3', signal: 'CASH' }] }).map((s) => s.seat)).toEqual(['T2']);
+  });
+  it('matches long names before their prefixes and skips short everyday words', () => {
+    const say = (title: string) => mentions({ title, tags: [] }, newsNames(map)).map((c) => map.get(c)!.name);
+    expect(say('에코프로비엠 급등')).toEqual(['에코프로비엠']);
+    expect(say('전 국민 대상 지원금')).toEqual([]);
+  });
+  it('accepts KRX codes with letters', () => {
+    expect(isCode('0126Z0')).toBe(true);
+    expect(isCode('0126Z0.KS')).toBe(true);
+    expect(isCode('2026-12')).toBe(false);
+  });
+  it('reads history in several shapes and returns nothing for names without one', () => {
+    const want = [{ d: '2026-12-29', v: 1 }, { d: '2026-12-30', v: 2 }];
+    expect(historyOf({ stocks: { AAPL: [{ date: '2026-12-30', close: 2 }, { date: '2026-12-29', close: 1 }] } }, 'AAPL')).toEqual(want);
+    expect(historyOf({ kr: { '005930.KS': { dates: ['2026-12-29', '2026-12-30'], closes: [1, 2] } } }, '005930')).toEqual(want);
+    expect(historyOf({ AAPL: { '2026-12-29': 1, '2026-12-30': 2 } }, 'AAPL')).toEqual(want);
+    expect(historyOf({ stocks: { AAPL: [] } }, 'MSFT')).toEqual([]);
   });
 });

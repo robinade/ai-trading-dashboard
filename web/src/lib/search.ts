@@ -1,4 +1,4 @@
-import { codeOf, knownCodes } from './stocks';
+import { codeOf, isCode } from './stocks';
 import type { J } from './data';
 import { isDoc } from './data';
 import { mdSections } from './parse';
@@ -92,7 +92,7 @@ export function pageFor(file: string, path: Path, data: J): string | null {
       let at = data;
       for (const k of path) {
         at = at?.[k];
-        const code = [codeOf(k), codeOf(at?.symbol ?? at?.ticker ?? at?.code)].find((x) => knownCodes.includes(x));
+        const code = [codeOf(k), codeOf(at?.symbol ?? at?.ticker ?? at?.code)].find(isCode);
         if (code) return to(['stocks', code]);
       }
       return to(['stocks']);

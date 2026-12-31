@@ -1,15 +1,13 @@
 import { money, pct, tone } from '../lib/format';
-import type { Stock } from '../lib/stocks';
+import { buyers, holders, type Stock } from '../lib/stocks';
 import { stockHref } from './names';
 
 const people = (xs: { id: string }[]) => new Set(xs.map((x) => x.id)).size;
 
-/** What personas are doing with a company right now, in a few characters. */
+/** What personas and traders are doing with a company right now, in a few characters. */
 export function activity(s: Stock): string {
-  const buy = people(s.plans.filter((p) => p.buy));
   const sell = people(s.plans.filter((p) => p.type === 'SELL'));
-  const hold = people(s.holds);
-  return [hold && `보유 ${hold}명`, buy && `매수 대기 ${buy}명`, sell && `매도 대기 ${sell}명`].filter(Boolean).join(', ');
+  return [holders(s) && `보유 ${holders(s)}명`, buyers(s) && `매수 대기 ${buyers(s)}명`, sell && `매도 대기 ${sell}명`, s.signals.length && `신호 ${s.signals.length}개`].filter(Boolean).join(', ');
 }
 
 /** One graph-paper square per company. The tint follows the day's move and is full strength at 4%. */

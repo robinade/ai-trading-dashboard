@@ -27,10 +27,29 @@ function sync() {
   const before = current.path.join('/');
   hash = location.hash;
   current = parse();
-  if (current.path.join('/') !== before) window.scrollTo(0, 0);
+  const moved = current.path.join('/') !== before;
+  // Only an entry that was open before carries a key, so its presence means back or forward.
+  const seen: number | undefined = history.state?.key;
+  if (moved || !seen) key = seen ?? stamp();
+  if (moved && !seen) window.scrollTo(0, 0);
   subs.forEach((s) => s());
+  if (moved && seen) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, spots.get(seen) ?? 0)));
 }
-if (typeof window !== 'undefined') window.addEventListener('hashchange', sync);
+
+/** Scroll position of each history entry, so going back to a long list returns to the same row. */
+const spots = new Map<number, number>();
+let key = 0;
+function stamp(): number {
+  const k = Date.now() + Math.random();
+  history.replaceState({ key: k }, '');
+  return k;
+}
+if (typeof window !== 'undefined') {
+  history.scrollRestoration = 'manual';
+  key = history.state?.key ?? stamp();
+  window.addEventListener('scroll', () => spots.set(key, window.scrollY), { passive: true });
+  window.addEventListener('hashchange', sync);
+}
 
 export function useRoute(): Route {
   return useSyncExternalStore(
@@ -54,7 +73,7 @@ export function href(path: (string | number)[], q?: Query): string {
 /** Change query values without adding a history entry. */
 export function setQuery(patch: Query) {
   const q = Object.fromEntries(current.q) as Query;
-  history.replaceState(null, '', href(current.path, { ...q, ...patch }));
+  history.replaceState(history.state, '', href(current.path, { ...q, ...patch }));
   sync();
 }
 

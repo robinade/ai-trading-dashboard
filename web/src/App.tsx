@@ -16,9 +16,8 @@ import { DataHome, DataFile } from './pages/Data';
 import { Search } from './pages/Search';
 import { StockPage, Stocks } from './pages/Stocks';
 
-
 const NAV: [string, string, string][] = [
-  ['', '홈', '기업 50곳과 오늘의 주문'],
+  ['', '홈', '기업 시세와 오늘의 주문'],
   ['stocks', '종목', '기업별 가격과 거래'],
   ['league', '리그', '페르소나 열두 명'],
   ['signals', '신호', 'T1부터 T6까지'],

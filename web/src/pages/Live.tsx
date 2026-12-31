@@ -27,7 +27,7 @@ export function Live() {
             <>
               {tab === 'news' && (
                 <Section title="뉴스" data={{ m: mi.news, n: d.newsboy }}>
-                  <NewsBrowser live={d} />
+                  <NewsBrowser />
                   <Fold title={`뉴스보이 검색어 ${arr(d.newsboy?.queries).length}개와 수집 정보`}>
                     {d.newsboy?.note && <p className="lede">{d.newsboy.note}</p>}
                     <Table rows={arr(d.newsboy?.queries).map((q) => ({ ...q, published_at: q?.published_at ? `${q.published_at.start} ~ ${q.published_at.end}` : null }))} cols={['query', 'total', 'published_at', 'dataset']} caption="검색어" />
