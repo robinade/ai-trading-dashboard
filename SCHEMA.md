@@ -25,7 +25,9 @@
 | league.json | 투자자 페르소나 리그 |
 | learning.json | 학습과 연구 |
 | live.json | 실시간 시세와 뉴스 |
-| backtests.json | T1~T6 백테스트 |
+| backtests.json | T1~T6 백테스트 전체 파일. **로컬 전용이며 새로 게시하지 않음** |
+| backtests/index.json | **공개 사이트가 읽는** 백테스트 분할 파일 색인 |
+| backtests/*.json | 백테스트 분할 파일. 각 1,800,000바이트 이하 |
 | team.json | 봇, 운영 규칙, 스킬 |
 | docs.json | 문서 전문 |
 | extras.json | 추가 데이터 |
@@ -137,7 +139,8 @@ Document에 다음 두 필드가 추가됩니다.
 - \`schema_version\`, \`generated_at\`, \`timezone\`, \`raw_base_url\`, \`encoding\`.
 - \`files\`: 파일 배열. \`path\`(data 폴더 기준 파일명), \`url\`, \`bytes\`(UTF-8 바이트 수), \`sha256\`(index.json 자신은 null), \`description\`, \`schema\`(최상위 필드 → JSON 타입).
 - \`schema_document\`: 이 문서의 \`path\`, \`repo_paths\`, \`url\`, \`bytes\`, \`sha256\`.
-- \`total_bytes\`: index.json을 포함한 모든 JSON의 합계.
+- files[].publish: false이면 로컬 전용 파일이므로 게시하지 않습니다. public_index는 공개 사이트가 대신 읽을 색인입니다.
+- \`total_bytes\`: index.json을 포함한 모든 JSON의 합계. 로컬 backtests.json과 동일한 내용의 분할 파일이 모두 포함됩니다.
 - \`conventions\`: \`markets\`, \`dates\`, \`units\`, \`drawdown\`, \`null\`, \`downsampled\` 설명.
 
 ## meta.json
@@ -267,6 +270,8 @@ Document에 다음 두 필드가 추가됩니다.
 - \`quote_source_counts\`: \`toss\`, \`mockinvest\`, \`missing\` 개수.
 
 ## backtests.json
+
+아래는 논리적인 전체 데이터 구조입니다. 이 전체 파일은 로컬에 보관하며, **공개 사이트는 아래의 backtests/ 분할 파일을 병합해서 같은 구조를 얻습니다.**
 - \`assumptions\`: 사전 동결 가정 Document.
 - \`engine\`: \`MARKETS\`, \`SEATS\`, \`SEAT_NAMES\`, \`STOP_PCT\`, \`HOLD_SESSIONS\`, \`SIZE_FRACTION\`, \`MIN_TRADES\`, \`MAX_DD\`. 여기서 비율 설정은 소수입니다(0.04=4%). \`MIN_TRADES\`는 구간별 최소 거래 수입니다.
 - \`markets.M\`:
@@ -296,6 +301,131 @@ Document에 다음 두 필드가 추가됩니다.
     - \`windows.holdout_diagnostic\`: 예선에서 탈락한 전략의 미공개 구간 참고 수치. 판정에는 쓰지 않음. \`diagnostic_only\` = true.
     - \`ledger\` 행에는 \`kind\`(\`etf\`/\`stock\`)와 \`name_kr\`가 추가됩니다.
   - \`league50_side_comparison\`: 처음 시험한 리그 목록(미국 30, 한국 20) 결과 비교용. \`description\`, \`survivorship_note\`, \`champion\`, \`markets.M.stock\` / \`.combined\`(\`universe\`, \`symbol_count\`, \`qualification_survivors\`, \`holdout_survivors\`, \`seats\`: 전략별 예선·미공개 수치, 생존 여부, \`luck_bar\`). 곡선·원장은 용량 때문에 넣지 않음.
+
+## backtests/ — 공개 사이트용 백테스트 분할 파일
+
+**공개 사이트는 data/backtests.json 대신 data/backtests/index.json을 읽고, 거기에 나열된 분할 파일을 병합해야 합니다.** 전체 backtests.json은 로컬의 dashboard/out/data/에만 새로 생성되며 GitHub에 올리지 않습니다. 저장소에 남아 있을 수 있는 이전 data/backtests.json은 갱신되지 않으므로 사용하지 마세요. 최상위 data/index.json에서도 해당 항목에 publish: false와 public_index: "backtests/index.json"이 표시됩니다. publish가 없는 기존 파일은 공개 대상입니다.
+
+### 읽을 위치와 색인
+
+1. https://raw.githubusercontent.com/robinade/ai-trading-dashboard/main/data/backtests/index.json
+2. 그 파일의 shards[]에 있는 모든 분할 파일을 읽습니다.
+3. 아래 규칙으로 합치면 병합 결과가 기존 backtests.json과 완전히 같습니다. 이후에는 위의 backtests.json 필드 설명을 그대로 사용합니다.
+
+backtests/index.json 필드:
+
+| 필드 | 설명 |
+|---|---|
+| format | "backtest-fragments-v1" |
+| generated_at | 같은 내보내기의 생성 시각. 최상위 data/index.json의 generated_at과 동일 |
+| path_base | "data/". 모든 path는 저장소의 data/ 폴더 기준 |
+| source | 원본 전체 파일의 path(backtests.json), bytes, sha256 |
+| max_shard_bytes | 파일당 최대 크기, **1,800,000바이트**. 분할 색인도 이 제한을 따름 |
+| shard_count, total_shard_bytes | 분할 파일 개수와 크기 합계(분할 색인 자체는 제외) |
+| shards | 병합 순서대로 정렬된 분할 파일 배열 |
+
+각 shards[] 항목:
+
+- path: data/ 기준 경로. 예: backtests/us-etf-01.json. URL은 raw 기본 URL + path입니다.
+- repo_path: GitHub 저장소 기준 경로. 예: data/backtests/us-etf-01.json.
+- url: 전체 raw URL.
+- bytes: UTF-8 바이트 수. sha256: 해당 분할 파일의 SHA-256.
+- market: us, kr, 공통 자료는 null.
+- section: etf(markets.M), stocks(stock_universes.markets.M), common(그 밖의 공통 자료와 컨테이너 정의).
+- part, parts: 같은 시장·구역 안에서의 순번(1부터)과 전체 개수.
+- description: 한국어 설명.
+- contains: 그 파일에 들어 있는 조각의 목록. path(원본 데이터 안의 위치), kind(조각 종류), 그리고 선택적으로 keys(객체 값의 키 목록) 또는 items(배열·문자열 등의 길이).
+
+현재 이름 규칙은 common-01.json, us-etf-01.json, kr-etf-01.json, us-stocks-01.json, kr-stocks-01.json 등입니다. **파일 이름이나 개수를 고정해서 사용하지 말고 항상 색인을 읽으세요.** 데이터가 커지면 자동으로 더 나뉘며, 이전 내보내기의 분할 파일이 저장소에 남아 있어도 현재 색인에 없으면 무시합니다.
+
+### 분할 파일 형식
+
+각 분할 파일:
+
+~~~json
+{
+  "format": "backtest-fragments-v1",
+  "source_sha256": "<backtests/index.json의 source.sha256>",
+  "fragments": [
+    {"kind": "object", "path": []},
+    {"kind": "value", "path": ["engine"], "value": {"원래 키": "원래 값"}}
+  ]
+}
+~~~
+
+path는 원본 backtests.json에서의 위치입니다. 문자열은 객체 키, 숫자는 배열 인덱스이며 []는 전체 루트입니다.
+
+| kind | 병합 동작 |
+|---|---|
+| object | path에 빈 객체 {} 생성 |
+| array | path에 빈 배열 [] 생성 |
+| string | path에 빈 문자열 "" 생성 |
+| value | path에 value 전체를 넣음 |
+| append | path의 배열 끝에 value 배열의 원소를 이어 붙이거나, path의 문자열 끝에 value 문자열을 이어 붙임 |
+
+부모 컨테이너는 항상 자식보다 먼저 나옵니다. common 조각이 앞에 오는 이유입니다. 일반 JSON 객체를 그대로 합치는 형식이 아니므로 아래 병합 규칙을 사용하세요.
+
+### 사이트용 병합 예제 (JavaScript)
+
+~~~javascript
+const BASE = "https://raw.githubusercontent.com/robinade/ai-trading-dashboard/main/data/";
+
+async function loadBacktests() {
+  async function getBytes(url) {
+    const r = await fetch(url, { cache: "no-cache" });
+    if (!r.ok) throw new Error("Could not load " + url + ": " + r.status);
+    return await r.arrayBuffer();
+  }
+  function parse(bytes) {
+    return JSON.parse(new TextDecoder("utf-8").decode(bytes));
+  }
+  const manifest = parse(await getBytes(BASE + "backtests/index.json"));
+  if (manifest.format !== "backtest-fragments-v1") throw new Error("Unknown backtest format");
+
+  const shards = await Promise.all(manifest.shards.map(async (entry) => {
+    const bytes = await getBytes(BASE + entry.path);
+    if (bytes.byteLength !== entry.bytes) throw new Error("Size mismatch: " + entry.path);
+    if (globalThis.crypto && crypto.subtle) {
+      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      const hex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+      if (hex !== entry.sha256) throw new Error("Checksum mismatch: " + entry.path);
+    }
+    const shard = parse(bytes);
+    if (shard.format !== manifest.format || shard.source_sha256 !== manifest.source.sha256)
+      throw new Error("Snapshot mismatch: " + entry.path);
+    return shard;
+  }));
+
+  let root;
+  const get = (path) => path.reduce((node, key) => node[key], root);
+  const set = (path, value) => {
+    if (path.length === 0) { root = value; return; }
+    const parent = get(path.slice(0, -1));
+    Object.defineProperty(parent, path[path.length - 1], {
+      value, writable: true, enumerable: true, configurable: true
+    });
+  };
+  for (const shard of shards) {
+    for (const f of shard.fragments) {
+      if (f.kind === "object") set(f.path, {});
+      else if (f.kind === "array") set(f.path, []);
+      else if (f.kind === "string") set(f.path, "");
+      else if (f.kind === "value") set(f.path, f.value);
+      else if (f.kind === "append") {
+        const node = get(f.path);
+        if (Array.isArray(node)) {
+          for (const item of f.value) node.push(item);
+        } else if (typeof node === "string") {
+          set(f.path, node + f.value);
+        } else throw new Error("Invalid append");
+      } else throw new Error("Unknown fragment kind: " + f.kind);
+    }
+  }
+  return root;
+}
+~~~
+
+분할 게시 도중에는 서로 다른 시점의 파일이 섞일 수 있습니다. 크기·체크섬·생성 시각이 다르면 잠시 후 전체 색인부터 다시 읽으세요. 일부만 읽은 결과를 전체 데이터로 표시하지 마세요. 게시 순서는 모든 분할 파일 → backtests/index.json → 마지막에 최상위 index.json입니다.
 
 ## stocks.json
 개별 종목 전체(미국 S&P 500+나스닥100 518개, 한국 KOSPI 200+KOSDAQ 150 350개)의 최신 현황. 종목별 최근 값만 담고, 일봉 이력은 \`stocks_history.json\`에 일부 종목만 담습니다. 가상 모의투자 연구용.
