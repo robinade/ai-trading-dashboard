@@ -7,7 +7,7 @@ const people = (xs: { id: string }[]) => new Set(xs.map((x) => x.id)).size;
 /** What personas and traders are doing with a company right now, in a few characters. */
 export function activity(s: Stock): string {
   const sell = people(s.plans.filter((p) => p.type === 'SELL'));
-  return [holders(s) && `보유 ${holders(s)}명`, buyers(s) && `매수 대기 ${buyers(s)}명`, sell && `매도 대기 ${sell}명`, s.signals.length && `신호 ${s.signals.length}개`].filter(Boolean).join(', ');
+  return [holders(s) && `보유 ${holders(s)}명`, buyers(s) && `매수 대기 ${buyers(s)}명`, sell && `매도 대기 ${sell}명`, s.signals.length && `신호 ${s.signals.map((g) => g.seat).join(' ')}`].filter(Boolean).join(', ');
 }
 
 /** One graph-paper square per company. The tint follows the day's move and is full strength at 4%. */

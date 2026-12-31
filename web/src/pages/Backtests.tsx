@@ -73,7 +73,7 @@ function Summary({ M, m, cap }: { M: J; m: string; cap: number }) {
   };
   return (
     <>
-      <Section title="최종 결과" data={M.survivors}>
+      <Section title="최종 결과" aside={<a href={href(['candidates'])}>개별 기업 규칙 등급</a>} data={M.survivors}>
         <Stats
           items={[
             ['최종 채용', M.survivors?.hired ? `${M.survivors.hired} ${M.strategies?.[M.survivors.hired]?.name ?? ''}` : enumText(M.holdout?.decision)],

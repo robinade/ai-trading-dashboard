@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { arr, obj, useFile, type J } from '../lib/data';
+import { isMissing, obj, useFile, type J } from '../lib/data';
 import { href } from '../lib/router';
 import { buildStocks, codeOf, historyOf, isCode, knownCodes, koName, newsNames, stockRecords, type Day, type Stock } from '../lib/stocks';
 import { mergeNews, type NewsItem } from './News';
@@ -44,19 +44,13 @@ export function useCodes(): (t: string) => string[] {
 export const isSymbol = isCode;
 export const stockHref = (s: string) => href(['stocks', codeOf(s)]);
 
-/** These files join the published list later, so they are only requested once index.json names them. */
-function useListedFile(name: string) {
-  const index = useFile('index.json');
-  const listed = arr(index.data?.files).some((f) => f?.path === name);
-  return { file: useFile(name, listed), listed };
-}
-export const useStocksFile = () => useListedFile('stocks.json').file;
+export const useStocksFile = () => useFile('stocks.json');
 
 /** Stored daily closes. Only company pages ask for this file, and it covers only some companies. */
 export function useHistory(code: string): { days: Day[]; status: 'none' | 'loading' | 'error' | 'ready' } {
-  const { file, listed } = useListedFile('stocks_history.json');
+  const file = useFile('stocks_history.json');
   const days = useMemo(() => historyOf(file.data, code), [file.data, code]);
-  return { days, status: !listed ? 'none' : file.status === 'idle' ? 'loading' : file.status };
+  return { days, status: isMissing(file) ? 'none' : file.status === 'idle' ? 'loading' : file.status };
 }
 
 let newsMemo: { key: J[]; list: NewsItem[] } | null = null;

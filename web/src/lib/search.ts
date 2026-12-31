@@ -34,6 +34,8 @@ export function indexFile(file: string, data: J): Entry[] {
   const walk = (v: J, path: Path) => {
     if (isScalar(v)) return add(path, String(path.at(-1) ?? file), v === null ? '' : String(v), 2);
     if (isScalarList(v)) return add(path, String(path.at(-1) ?? file), v.join(', '), 2);
+    // Price tables hold thousands of number rows, so each table is one entry.
+    if (Array.isArray(v) && v.length > 20 && v.every(isScalarList)) return add(path, String(path.at(-1) ?? file), v.map((r) => r.join(' ')).join('; '), 0);
     if (Array.isArray(v)) return v.forEach((x, i) => walk(x, [...path, i]));
     const doc = isDoc(v);
     if (doc) {
@@ -88,7 +90,9 @@ export function pageFor(file: string, path: Path, data: J): string | null {
       return to(['accounts'], { m, a: a === 'team' ? 'team' : undefined });
     case 'signals.json':
       return to(['signals'], { m, t: c === 'strategies' ? d : undefined });
+    case 'stocks_history.json':
     case 'stocks.json': {
+      if (a === 'policy' || path.includes('tier_candidates') || path.includes('rule_tiers')) return to(['candidates'], { m });
       let at = data;
       for (const k of path) {
         at = at?.[k];

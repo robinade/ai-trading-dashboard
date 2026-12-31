@@ -10,6 +10,7 @@ const RECHECK_MS = 5 * 60 * 1000;
 export const KNOWN_FILES = [
   'meta.json', 'accounts.json', 'signals.json', 'decisions.json', 'meetings.json', 'league.json',
   'learning.json', 'live.json', 'backtests.json', 'team.json', 'docs.json', 'extras.json',
+  'stocks.json', 'stocks_history.json',
 ];
 
 export interface FileState {
@@ -190,6 +191,9 @@ export function useFile(name: string, enabled = true): FileState {
   }, [name, enabled]);
   return s;
 }
+
+/** True once a request has shown that the file is not published, as opposed to a network failure. */
+export const isMissing = (s: FileState) => s.status === 'error' && /\b404\b/.test(s.error ?? '');
 
 export function useStore(): Map<string, FileState> {
   useSyncExternalStore(subscribe, () => [...store.values()].filter((s) => s.status === 'ready').length);

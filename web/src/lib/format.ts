@@ -76,15 +76,16 @@ const ENUM: Record<string, string> = {
   us_etf: '미국 ETF', kr_etf: '국내 ETF', league_us_stock: '리그 미국 주식', league_kr_stock: '리그 국내 주식',
   off: '휴장 또는 마감', day: '데이마켓', regular: '정규장', pre: '프리마켓', post: '애프터마켓', after: '애프터마켓',
   eco: '경제', pol: '정치·정책',
-  'Information Technology': '기술', 'Health Care': '헬스케어', Financials: '금융', 'Consumer Discretionary': '경기소비재', 'Consumer Staples': '필수소비재', Materials: '소재',
+  'Information Technology': '기술', 'Health Care': '헬스케어', Financials: '금융', Telecommunications: '통신', 'Consumer Discretionary': '경기소비재', 'Consumer Staples': '필수소비재', Materials: '소재',
   Technology: '기술', 'Consumer Cyclical': '경기소비재', 'Communication Services': '커뮤니케이션', 'Financial Services': '금융', Healthcare: '헬스케어',
   'Consumer Defensive': '필수소비재', Energy: '에너지', Industrials: '산업재', 'Basic Materials': '소재', Utilities: '유틸리티', 'Real Estate': '부동산',
+  probation: '수습', signal_entry: '신호에 따라 매수', single_pick: '한 종목 선택', cross_sectional: '순위 상위 묶음', broad: '개별 기업', broad_combined: '기업과 ETF 함께',
   paper: '논문', github_repo: 'GitHub 저장소', product: '제품 발표', news: '뉴스', x_post: 'X 글',
 };
 const ENUM_KEYS = new Set([
   'status', 'side', 'action', 'type', 'pick', 'outcome', 'final_status', 'window', 'market', 'style', 'stop_style', 'dd_behavior',
   'universe_filter', 'exit_reason', 'reason', 'kind', 'source', 'group', 'backtest_status', 'pending_action', 'next_signal', 't5_signal',
-  'sector', 'position', 'category', 'source_type', 'decision', 'hired', 'pending_summary', 'risk_verdict', 'scenario', 'original_leader', 'positions',
+  'sector', 'position', 'category', 'universe', 'source_type', 'decision', 'hired', 'pending_summary', 'risk_verdict', 'scenario', 'original_leader', 'positions',
 ]);
 export const enumText = (v: J): string => (typeof v === 'string' ? (ENUM[v] ?? v) : v === true ? '예' : v === false ? '아니오' : isNil(v) ? EMPTY : String(v));
 

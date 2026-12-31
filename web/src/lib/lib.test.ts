@@ -3,6 +3,7 @@ import { cell, money, pct } from './format';
 import { baselineLines, dsr, lessonLines, luckSharpe, mdSections, mdTables } from './parse';
 import { at, decodeAt, encodeAt, indexFile, query } from './search';
 import { buildStocks, codeOf, featured, findStocks, historyOf, indexesOf, isCode, knownCodes, mentions, newsNames, pricePoints, signalsOf, stockRecords } from './stocks';
+import { failText, ruleText, rulesOf } from './tiers';
 import { niceScale } from '../ui/Chart';
 
 describe('format', () => {
@@ -134,5 +135,46 @@ describe('large universe', () => {
     expect(historyOf({ kr: { '005930.KS': { dates: ['2026-12-29', '2026-12-30'], closes: [1, 2] } } }, '005930')).toEqual(want);
     expect(historyOf({ AAPL: { '2026-12-29': 1, '2026-12-30': 2 } }, 'AAPL')).toEqual(want);
     expect(historyOf({ stocks: { AAPL: [] } }, 'MSFT')).toEqual([]);
+  });
+});
+
+describe('stocks.json as published', () => {
+  const rec = {
+    symbol: 'ACN', market: 'us', universe: 'broad', name_kr: 'Accenture', indices: 'S&P 500+Nasdaq-100', sector: 'Technology',
+    latest_close: { date: '2026-12-30', close: 100, prev_close: 98, day_change_pct: 2.04 },
+    toss_quote: { last: 101, change: null, change_pct: null, timestamp: '2026-12-31T16:00:00+09:00', currency: 'USD' },
+    signals: { signal_date: '2026-12-30', picked_by: { broad: ['XS1'], broad_combined: [] }, top_candidate_for: { broad: [{ seat: 'T6', rank: 3, score: 0.2 }], broad_combined: [] } },
+    personas: { holding: [], pending_orders: [], trades: [] },
+    tier: { tier: 'probation', rules: ['XS1'], rank: 1 },
+  };
+  const file = { generated_from: { toss_quotes: '2026-12-31T16:10:00+09:00' }, markets: { us: { stocks: [rec, { ...rec, symbol: 'IBM', tier: null, signals: { signal_date: 'x', picked_by: { broad: [], broad_combined: [] }, top_candidate_for: {} } }] } } };
+  const map = buildStocks({}, {}, file);
+
+  it('counts only the rules that picked the company', () => {
+    expect(map.get('ACN')!.signals.map((s) => s.seat)).toEqual(['XS1']);
+    expect(map.get('ACN')!.near).toEqual([{ seat: 'T6', rank: 3, score: 0.2 }]);
+    expect(map.get('IBM')!.signals).toEqual([]);
+    expect(map.get('IBM')!.tier).toBeFalsy();
+  });
+  it('is a company in both indexes with a price and a computed change', () => {
+    const s = map.get('ACN')!;
+    expect([s.etf, s.last, indexesOf(rec)]).toEqual([false, 101, ['S&P 500', '나스닥 100']]);
+    expect(s.change).not.toBeNull();
+  });
+  it('reads column-shaped bars', () => {
+    const h = { markets: { us: { stocks: [{ symbol: 'ACN', bars: { format: 'columns', columns: ['date', 'open', 'high', 'low', 'close', 'volume'], rows: [['2026-12-29', 1, 2, 1, 98, 5], ['2026-12-30', 1, 2, 1, 100, 5]] } }] } } };
+    expect(historyOf(h, 'ACN')).toEqual([{ d: '2026-12-29', v: 98 }, { d: '2026-12-30', v: 100 }]);
+  });
+  it('joins policy and today, best tier first, and survives missing halves', () => {
+    const f = { policy: { markets: { us: { rules: { T1: { name: 'Trend', tier: 'rejected', holdout_profit_pct: 47 }, XS1: { tier: 'probation', stop_pct: 8 } } } } }, markets: { us: { tier_candidates: { rules: { XS1: { picks: ['ACN'] } } }, rule_tiers: { adopted: [], probation: ['XS1'], rejected: ['T1', 'T9'] } } } };
+    expect(rulesOf(f, 'us').map((r) => [r.id, r.tier])).toEqual([['XS1', 'probation'], ['T1', 'rejected'], ['T9', 'rejected']]);
+    expect(rulesOf({}, 'kr')).toEqual([]);
+  });
+  it('explains rule names and failures, and leaves unknown text alone', () => {
+    expect(ruleText('MOM120_21 TOP5 R20 MKT')).toBe('120세션 수익률(최근 21세션 제외) 상위 5곳, 20세션마다 교체, 시장이 약하면 현금');
+    expect(ruleText('RS60 TOP5 R20')).toBe('60세션 상대 강도 상위 5곳, 20세션마다 교체');
+    expect(failText('holdout 3x costs -0.27% <= 0')).toBe('홀드아웃 비용 3배 수익 -0.27%');
+    expect(failText('qualification MDD 17.55/18.45% > 15%')).toBe('예선 최대 낙폭 17.55/18.45% (한도 15%)');
+    expect(failText('something new')).toBe('something new');
   });
 });

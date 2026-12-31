@@ -12,6 +12,7 @@ import { pendingText, signed } from '../ui/AccountView';
 import { SEATS, SignalLanes } from '../ui/SignalLanes';
 import { StockBoard } from '../ui/StockBoard';
 import { Table } from '../ui/Table';
+import { CandidateBrief } from './Candidates';
 import { StockFinder } from '../ui/StockFinder';
 import { buyers, featured, heat, type Stock } from '../lib/stocks';
 
@@ -41,6 +42,8 @@ export function Home() {
         <a href={href(['stocks'])}>전체 기업 {num(companies.length, 0)}곳 보기</a>
       </div>
 
+      <CandidateBrief />
+
       {MARKETS.map(([m, t]) => {
         const all = companies.filter((s) => s.market === m);
         const list = featured(all, m === 'us' ? 30 : 20);
@@ -62,7 +65,7 @@ export function Home() {
       })}
 
       <Section title="신호, 주문, 보유가 있는 기업" aside={<a href={href(['league'])}>리그 자세히</a>}>
-        <WithFile file="league.json" s={league}>{() => <Wanted companies={companies} />}</WithFile>
+        {companies.some(heat) ? <Wanted companies={companies} /> : <WithFile file="league.json" s={league}>{() => <Wanted companies={companies} />}</WithFile>}
       </Section>
 
       <Section title="가장 크게 움직인 기업" aside={<a href={href(['live'], { tab: 'quotes' })}>시세 전체</a>}>
@@ -158,13 +161,13 @@ function headline(list: Stock[]): string {
 }
 
 function subline(list: Stock[], ready: boolean): string {
-  if (!ready) return '미국과 한국 개별 기업의 가격입니다. 페르소나 주문은 불러오는 중입니다.';
+  if (!ready && !list.some(heat)) return '미국과 한국 개별 기업의 가격입니다. 페르소나 주문은 불러오는 중입니다.';
   const a = mostWanted(list);
   const other = a && mostWanted(list.filter((s) => s.market !== a.market));
   const wanted = list.filter((s) => buyers(s)).length;
   const held = list.filter((s) => s.holds.length).length;
   return [
-    other && `${other.market === 'us' ? '미국' : '한국'}에서는 ${other.name}에 ${buyers(other)}명이 몰렸습니다.`,
+    other && `${other.market === 'us' ? '미국' : '한국'}에서는 ${other.name}에 ${buyers(other)}명이 ${buyers(other) > 1 ? '몰렸습니다' : '주문을 냈습니다'}.`,
     wanted ? `기업 ${wanted}곳에 가상 매수 주문이 있고, 다음 세션 시가에 체결됩니다.` : '지금은 대기 중인 매수 주문이 없습니다.',
     held > 0 && `보유 중인 기업은 ${held}곳입니다.`,
   ].filter(Boolean).join(' ');
@@ -187,7 +190,7 @@ function Wanted({ companies }: { companies: Stock[] }) {
                     <tr key={s.code}>
                       <th><a href={stockHref(s.code)}>{s.name}</a></th>
                       <td>
-                        {s.holds.map((h, i) => <span key={'h' + i}>{person(h)} 보유 {pct(h.pos?.weight_pct, false, 0)}</span>)}
+                        {s.holds.map((h, i) => <span key={'h' + i}>{person(h)} 보유 {h.pos?.weight_pct !== undefined ? pct(h.pos.weight_pct, false, 0) : `${num(h.pos?.shares, 0)}주`}</span>)}
                         {s.plans.map((p, i) => <span key={i}>{person(p)} {p.weight !== null ? `비중 ${pct(p.weight * 100, false, 0)}` : enumText(p.type)}</span>)}
                         {s.signals.map((g, i) => <span key={'g' + i}><a href={href(['signals'], { m, t: g.seat })}>{g.seat}</a> {g.text ? enumText(g.text) : '신호'}</span>)}
                       </td>
@@ -205,17 +208,21 @@ function Wanted({ companies }: { companies: Stock[] }) {
   );
 }
 
+/** Moves on the last completed session, because quotes between sessions are thin. Falls back to the live change. */
 function Movers({ companies }: { companies: Stock[] }) {
+  const move = (s: Stock): number | null => (typeof s.close?.day_change_pct === 'number' ? s.close.day_change_pct : s.change);
   return (
     <div className="split">
       {MARKETS.map(([m, t]) => {
-        const list = companies.filter((s) => s.market === m && s.change !== null).sort((a, b) => b.change! - a.change!);
+        const all = companies.filter((s) => s.market === m && move(s) !== null);
+        const daily = all.filter((s) => s.close?.date);
+        const list = (daily.length ? daily : all).sort((a, b) => move(b)! - move(a)!);
         const pick = list.length > 10 ? [...list.slice(0, 5), ...list.slice(-5)] : list;
-        const stamp = list.map((s) => s.asOf ?? '').sort().at(-1);
+        const stamp = daily.length ? `${daily.map((s) => s.close.date).sort().at(-1)} 종가` : when(list.map((s) => s.asOf ?? '').sort().at(-1));
         return (
           <div key={m}>
-            <h3>{t} <small>{when(stamp)} 기준</small></h3>
-            <Bars fmt={signed} items={pick.map((s) => ({ label: s.name, v: s.change, href: stockHref(s.code) }))} />
+            <h3>{t} <small>{stamp} 기준</small></h3>
+            <Bars fmt={signed} items={pick.map((s) => ({ label: s.name, v: move(s), href: stockHref(s.code) }))} />
           </div>
         );
       })}

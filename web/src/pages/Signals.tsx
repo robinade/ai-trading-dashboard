@@ -31,7 +31,7 @@ export function Signals() {
           const cur = st[t] ? t : Object.keys(st)[0];
           return (
             <>
-              <Section title={`최신 신호 (${M.as_of ?? '-'})`} data={st}>
+              <Section title={`최신 신호 (${M.as_of ?? '-'})`} aside={<a href={href(['candidates'])}>개별 기업 후보와 규칙 등급</a>} data={st}>
                 <div className="scroll">
                   <table className="signal-now">
                     <thead>

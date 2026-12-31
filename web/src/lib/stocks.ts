@@ -69,6 +69,8 @@ export interface Plan { id: string; who: string; type: string; score: number | n
 export interface Hold { id: string; who: string; pos: J }
 export interface Fill { id: string; who: string; live: boolean; window?: string; row: J }
 export interface Signal { seat: string; text: string; raw: J }
+/** A rule that ranked this company near the top without picking it. */
+export interface Near { seat: string; rank: number; score: number | null }
 export interface Pick { seat: string; name: string; pick: J; universe?: string }
 
 export interface Stock {
@@ -90,6 +92,11 @@ export interface Stock {
   /** Index memberships by display name, such as S&P 500 or KOSDAQ 150. */
   indexes: string[];
   signals: Signal[];
+  near: Near[];
+  /** Last completed daily bar. */
+  close?: J;
+  /** Adoption tier of the rules behind today's pick, with size and stop limits. */
+  tier?: J;
   /** This company's record in stocks.json, once that file is published. */
   extra?: J;
   plans: Plan[];
@@ -108,7 +115,7 @@ export const INDEX_NAMES = INDEXES.map(([name]) => name);
 /** Memberships may come as a list, a single name, or flags such as { sp500: true }. */
 export function indexesOf(x: J): string[] {
   const v = x?.indices ?? x?.indexes ?? x?.index ?? x?.index_membership ?? x?.membership ?? x?.universes;
-  const raw = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,|/]/) : Object.entries(obj(v)).filter(([, on]) => on).map(([k]) => k);
+  const raw = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,|/+]/) : Object.entries(obj(v)).filter(([, on]) => on).map(([k]) => k);
   const names = raw.filter((r: J) => typeof r === 'string' && r.trim()).map((r: string) => {
     const key = r.trim().toLowerCase().replace(/[\s-]+/g, '_');
     return INDEXES.find(([, re]) => re.test(key))?.[0] ?? r.trim();
@@ -117,15 +124,49 @@ export function indexesOf(x: J): string[] {
 }
 
 const NO_SIGNAL = /^(none|no|cash|hold|flat|false|n\/a|-)?$/i;
-/** Trader signals on a company, whether listed or keyed by seat. Empty and "none" entries are not signals. */
+/**
+ * Rules that chose a company today. stocks.json lists seats under picked_by per universe, and the tier record names the
+ * ranking rules. A plain list or a map keyed by seat is read too.
+ */
 export function signalsOf(x: J): Signal[] {
   const v = x?.trader_signals ?? x?.signals;
-  const list: [string, J][] = Array.isArray(v) ? v.map((r) => [String(r?.trader ?? r?.strategy ?? r?.seat ?? r?.id ?? ''), r]) : Object.entries(obj(v));
-  return list.flatMap(([seat, r]) => {
+  const tierRules = arr(x?.tier?.rules).map((seat): Signal => ({ seat: String(seat), text: '', raw: null }));
+  if (v?.picked_by) {
+    const seats = new Set(Object.values(obj(v.picked_by)).flatMap((l) => arr(l).map((r) => String(typeof r === 'string' ? r : (r?.seat ?? r?.rule ?? '')))));
+    for (const r of tierRules) seats.add(r.seat);
+    return [...seats].filter(Boolean).sort().map((seat) => ({ seat, text: '', raw: null }));
+  }
+  const list: [string, J][] = Array.isArray(v) ? v.map((r) => [String(r?.trader ?? r?.strategy ?? r?.seat ?? r?.id ?? ''), r]) : Object.entries(obj(v)).filter(([k]) => /^[A-Z]+\d+$/.test(k));
+  const own = list.flatMap(([seat, r]) => {
     const said = r && typeof r === 'object' ? (r.signal ?? r.action ?? r.side ?? (r.active === false ? 'none' : 'signal')) : r;
     if (said === null || said === undefined || said === false || said === 0 || NO_SIGNAL.test(String(said))) return [];
     return [{ seat, text: typeof said === 'string' && said !== 'signal' ? said : '', raw: r }];
   });
+  return [...own, ...tierRules.filter((r) => !own.some((o) => o.seat === r.seat))];
+}
+
+export function nearOf(x: J): Near[] {
+  const best = new Map<string, Near>();
+  for (const list of Object.values(obj(x?.signals?.top_candidate_for)))
+    for (const r of arr(list)) if (r?.seat && (!best.has(r.seat) || r.rank < best.get(r.seat)!.rank)) best.set(r.seat, { seat: String(r.seat), rank: Number(r.rank), score: n(r.score) });
+  return [...best.values()].sort((a, b) => a.rank - b.rank);
+}
+
+const time = (v: J) => (typeof v === 'string' ? Date.parse(/T.*([+-]\d\d:|Z)/.test(v) ? v : v.replace(' ', 'T') + (v.length > 10 ? '+09:00' : '')) || 0 : 0);
+
+/**
+ * Day change of a quote. Feeds often leave it out, so it is worked out from daily bars: against the last close once a newer
+ * session has begun, against the close before it otherwise.
+ */
+export function changeOf(quote: J, close: J, market: string): number | null {
+  const given = n(quote?.change_pct);
+  if (given !== null) return given;
+  const last = n(quote?.last);
+  if (last === null) return n(close?.day_change_pct);
+  // A US session ends the next morning in Korea.
+  const ended = time(`${close?.date}T15:30:00+09:00`) + (market === 'us' ? 14.5 * 3600e3 : 4.5 * 3600e3);
+  const base = n(time(quote?.timestamp) > ended ? close?.close : close?.prev_close);
+  return base ? (last / base - 1) * 100 : null;
 }
 
 const etfOf = (code: string, group: J, fund: J, extra: J): boolean => {
@@ -164,8 +205,14 @@ export function buildStocks(live: J, league: J, file: J): Map<string, Stock> {
   for (const code of new Set([...knownCodes, ...extra.keys(), ...toss.keys(), ...eff.keys(), ...fund.keys()])) {
     if (!code) continue;
     const [e, f, x] = [eff.get(code), fund.get(code), extra.get(code)];
-    const t = toss.get(code) ?? x?.toss_quote ?? x?.toss ?? x?.quote;
     const market = marketOf(code);
+    const feed = toss.get(code);
+    const own = x?.toss_quote ?? x?.toss ?? x?.quote;
+    // Both files carry quotes and are written by different jobs, so the later one wins.
+    const later = own && time(own.timestamp) > Math.max(time(feed?.timestamp), time(e?.as_of));
+    const t = later || !feed ? (own ? { ...obj(feed), ...own } : feed) : feed;
+    const q = later || (!e && t) ? t : { last: e?.last ?? t?.last, change_pct: e?.change_pct ?? t?.change_pct, timestamp: e?.as_of ?? t?.timestamp };
+    const close = x?.latest_close;
     const feedName = [x?.name_kr, x?.name_ko, x?.name, t?.name, e?.name].find((s) => typeof s === 'string' && s && codeOf(s) !== code);
     out.set(code, {
       code, market, cur: market === 'kr' ? 'KRW' : 'USD',
@@ -173,13 +220,17 @@ export function buildStocks(live: J, league: J, file: J): Map<string, Stock> {
       en: [f?.shortName, x?.name_en, x?.name].find((s) => typeof s === 'string' && /^[\x20-\x7e]+$/.test(s))?.trim(),
       etf: etfOf(code, t?.group, f, x),
       sector: f?.sector ?? x?.sector ?? undefined, industry: f?.industry ?? x?.industry ?? undefined,
-      last: n(e?.last) ?? n(t?.last) ?? n(x?.price) ?? n(x?.last) ?? n(x?.close),
-      change: n(e?.change_pct) ?? n(t?.change_pct) ?? n(x?.change_pct) ?? n(x?.day_change_pct),
-      source: e?.source ?? x?.source ?? undefined, asOf: e?.as_of ?? t?.timestamp ?? x?.as_of ?? undefined,
+      last: n(q?.last) ?? n(close?.close) ?? n(x?.price) ?? n(x?.last) ?? n(x?.close),
+      change: changeOf(q, close, market) ?? n(x?.change_pct),
+      source: later || (!e && t) ? 'toss' : (e?.source ?? undefined), asOf: q?.last !== undefined && q?.last !== null ? (q.timestamp ?? undefined) : (close?.date ?? x?.as_of ?? undefined),
+      close, tier: x?.tier ?? undefined, near: nearOf(x),
       cap: n(f?.marketCap) ?? n(x?.market_cap) ?? n(x?.marketCap), indexes: indexesOf(x), signals: signalsOf(x),
       toss: t, fund: f, extra: x, plans: [], holds: [], live: [], tests: [],
     });
   }
+  const whoIs = new Map<string, string>(arr(league?.personas).map((p) => [String(p?.id), String(p?.name_kr ?? p?.id)]));
+  // The daily jobs run one after another. While stocks.json is ahead of the league file, its orders, holdings and fills are the current ones.
+  const ahead = extra.size > 0 && time(file?.generated_from?.toss_quotes) > time(live?.sources?.toss?.updated_at);
   for (const p of arr(league?.personas)) {
     const [id, who] = [String(p?.id ?? ''), String(p?.name_kr ?? p?.id ?? '')];
     for (const m of ['us', 'kr']) {
@@ -204,6 +255,15 @@ export function buildStocks(live: J, league: J, file: J): Map<string, Stock> {
         for (const row of arr((sc as J)?.baseline?.ledger)) out.get(codeOf(row?.symbol))?.tests.push({ id, who, live: false, window, row });
     }
   }
+  for (const s of out.values()) {
+    const p = s.extra?.personas;
+    if (!p || (league && !ahead)) continue;
+    const by = (r: J) => ({ id: String(r?.persona ?? ''), who: whoIs.get(String(r?.persona)) ?? String(r?.name_kr ?? r?.persona ?? '') });
+    const [plans, holds] = [s.plans, s.holds];
+    s.holds = arr(p.holding).map((r) => ({ ...by(r), pos: { ...obj(holds.find((h) => h.id === r?.persona)?.pos), ...r } }));
+    s.plans = arr(p.pending_orders).map((r) => plans.find((o) => o.id === r?.persona && o.type === r?.type) ?? { ...by(r), type: String(r?.type ?? ''), score: n(r?.score), weight: n(r?.weight), date: r?.signal_date, buy: /BUY|REBALANCE/.test(r?.type ?? ''), raw: r });
+    s.live = arr(p.trades).map((row) => ({ ...by(row), live: true, row }));
+  }
   return out;
 }
 
@@ -211,7 +271,7 @@ const people = (xs: { id: string }[]) => new Set(xs.map((x) => x.id)).size;
 export const buyers = (s: Stock) => people(s.plans.filter((p) => p.buy));
 export const holders = (s: Stock) => people(s.holds);
 /** How much is going on with a company now. Orders, holdings and trader signals count the same. */
-export const heat = (s: Stock) => people([...s.plans, ...s.holds]) + s.signals.length;
+export const heat = (s: Stock) => people([...s.plans, ...s.holds]) + s.signals.length + (s.tier ? 1 : 0);
 
 /** Busiest companies first, then the largest. */
 export const byHeat = (a: Stock, b: Stock) => heat(b) - heat(a) || (b.cap ?? 0) - (a.cap ?? 0);
@@ -283,7 +343,7 @@ export function historyOf(file: J, code: string): Day[] {
     if (Array.isArray(dates) && Array.isArray(closes)) return dates.map((d: J, i: number) => ({ d: dayOf(d), v: n(closes[i]) })).filter((x): x is Day => !!x.d && !!x.v);
     const map = Object.entries(v).filter(([k]) => DAY.test(k)).map(([k, x]) => ({ d: dayOf(k), v: n((x as J)?.close ?? x) })).filter((x): x is Day => !!x.v);
     if (map.length) return map;
-    for (const k of ['daily', 'candles', 'candles_1d', 'history', 'prices', 'closes', 'rows']) {
+    for (const k of ['bars', 'daily', 'candles', 'candles_1d', 'history', 'prices', 'closes', 'rows']) {
       const got = read(v[k], depth + 1);
       if (got.length) return got;
     }

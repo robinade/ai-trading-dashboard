@@ -14,10 +14,12 @@ import { Team } from './pages/Team';
 import { Docs } from './pages/Docs';
 import { DataHome, DataFile } from './pages/Data';
 import { Search } from './pages/Search';
+import { Candidates } from './pages/Candidates';
 import { StockPage, Stocks } from './pages/Stocks';
 
 const NAV: [string, string, string][] = [
   ['', '홈', '기업 시세와 오늘의 주문'],
+  ['candidates', '후보', '오늘의 후보와 규칙 등급'],
   ['stocks', '종목', '기업별 가격과 거래'],
   ['league', '리그', '페르소나 열두 명'],
   ['signals', '신호', 'T1부터 T6까지'],
@@ -61,6 +63,7 @@ export function App() {
     switch (page) {
       case '': return <Home />;
       case 'stocks': return path[1] ? <StockPage key={path[1]} code={path[1]} /> : <Stocks />;
+      case 'candidates': return <Candidates />;
       case 'accounts': return <Accounts />;
       case 'signals': return <Signals />;
       case 'meetings': return <Meetings />;

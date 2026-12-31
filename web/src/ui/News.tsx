@@ -23,18 +23,20 @@ export interface NewsItem {
   raw: J;
 }
 
+/** Same headline, whatever quotation marks and spacing the feed used. */
+export const titleKey = (t: J) => String(t ?? '').replace(/[\s"'”“‘’…]/g, '');
+
 /** The two feeds describe the same Newsboy articles, so items are merged by title. */
 export function mergeNews(live: J, companies: [code: string, name: string][] = []): NewsItem[] {
   const m = new Map<string, NewsItem>();
-  const key = (t: J) => String(t ?? '').replace(/[\s"'”“‘’…]/g, '');
   for (const a of [...arr(live?.mockinvest?.hot_news), ...arr(live?.mockinvest?.news)]) {
-    const k = key(a?.title);
+    const k = titleKey(a?.title);
     if (!a || m.has(k)) continue;
     m.set(k, { id: String(a.id ?? k), title: String(a.title ?? '제목 없음'), time: String(a.time ?? ''), url: a.url, text: a.summary, importance: Number(a.importance ?? 0), importanceLabel: a.importance_label, tags: arr(a.related).map(String), category: a.category, from: '모의투자 사이트', stocks: [], raw: a });
   }
   for (const a of arr(live?.newsboy?.articles)) {
     if (!a) continue;
-    const k = key(a.title);
+    const k = titleKey(a.title);
     const old = m.get(k);
     if (old) {
       old.tags = [...new Set([...old.tags, ...arr(a.tags).map(String)])];

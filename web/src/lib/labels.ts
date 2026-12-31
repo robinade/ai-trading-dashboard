@@ -1,7 +1,7 @@
 const L: Record<string, string> = {
   // files
   'meta.json': '생성 정보와 원천 상태', 'accounts.json': '계좌', 'signals.json': '신호', 'decisions.json': '결정과 체결', 'meetings.json': '회의',
-  'league.json': '페르소나 리그', 'learning.json': '학습과 연구', 'live.json': '시황', 'stocks.json': '종목', 'backtests.json': '백테스트', 'team.json': '팀',
+  'league.json': '페르소나 리그', 'learning.json': '학습과 연구', 'live.json': '시황', 'stocks.json': '종목', 'stocks_history.json': '종목 가격 기록', 'backtests.json': '백테스트', 'team.json': '팀',
   'docs.json': '문서', 'extras.json': '추가 데이터', 'index.json': '파일 목록',
   // common
   id: 'ID', name: '이름', name_kr: '이름', name_en: '영문 이름', description: '설명', market: '시장', currency: '통화', note: '안내', notes: '메모',
@@ -98,6 +98,16 @@ const L: Record<string, string> = {
   meeting_room: '회의실', roster: '봇 명단', role: '역할', skills: '스킬', protocol: '운영 규칙', protocol_sections: '운영 규칙 구역', slug: '스킬 ID',
   owner_roles: '담당 역할', covers: '담당 항목', draft: '초안', body: '설치본', requested_skills_mapping: '요청 항목 대응표', skill_index: '스킬 목록',
   source_repositories: '참고 저장소', documents: '문서', historical: '이전 백업',
+  // stocks
+  tier: '등급', tier_ko: '등급', tier_candidates: '오늘의 후보', candidates: '후보', daily_basket: '오늘의 바구니', in_daily_basket: '바구니', rule_tiers: '규칙 등급',
+  tier_definitions: '등급 뜻', policy: '등급 규정', adopted: '정식', probation: '수습', rejected: '탈락', max_position_pct: '최대 비중', max_position_basis: '비중 기준',
+  max_position_pct_of_equity: '한 종목 최대', holdout_profit_pct: '홀드아웃 수익률', dsr_after_fix: '운이 아닐 확률(보정)', dsr_before_fix: '운이 아닐 확률(보정 전)',
+  elimination_failures: '탈락 이유', best_rule_holdout_pct: '최고 규칙의 홀드아웃 수익률', avg_traded_value_20d: '20일 평균 거래대금', liquidity: '유동성',
+  ret_3d_pct: '3일 수익률', ret_10d_pct: '10일 수익률', ret_20d_pct: '20일 수익률', benchmark_ret_20d_pct: '지수 20일 수익률', close_vs_sma20_pct: '20일선 대비', close_vs_sma200_pct: '200일선 대비',
+  sma50_vs_sma200_pct: '50일선과 200일선 차이', latest_close: '최근 일봉', toss_quote: '토스 시세', mockinvest_quote: '모의투자 사이트 시세', day_change_pct: '전일 대비',
+  news_mentions: '언급된 뉴스', news_mention_count: '언급된 뉴스 수', picked_by: '고른 전략', top_candidate_for: '상위에 둔 전략', history_coverage: '가격 기록 범위',
+  holding: '보유', matched: '찾은 이름', important: '중요', universe: '대상 묶음', generated_from: '자료 시각', survivorship_note: '생존 편향 안내', limits: '한도',
+  elimination_checks: '탈락 검증', promotion: '승격과 강등', reason_for_change: '바꾼 이유', evidence: '근거', decided_on: '결정일', bars: '일봉', reasons: '저장한 이유',
   // meta
   schema_version: '스키마 버전', project: '프로젝트', generated_at_display: '생성 시각', timezone: '시간대', disclaimer: '안내', data_dates: '데이터 기준일',
   t5_account: 'T5 계좌', team_account: '팀 계좌', benchmark_close_date: '벤치마크 종가일', league: '리그', raw_base_url: '원본 주소', downsampled: '축약 여부',

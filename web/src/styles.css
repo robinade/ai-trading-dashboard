@@ -199,6 +199,17 @@ tbody tr:hover > * { background: var(--tint); }
 .board a:hover b { text-decoration: underline; }
 .board-move { font-weight: 700; }
 .board-act { margin: auto -9px -7px; padding: 2px 9px 3px; background: var(--accent); color: #fff; font-size: var(--text-axis); }
+.tier { font-weight: 700; }
+.tier.adopted, .tier.probation { color: var(--accent); }
+.tier.rejected { color: #6e2f1d; font-weight: 500; }
+.rules td, .rules tbody th { white-space: normal; }
+.rules tbody th { min-width: 230px; }
+.rules tbody th span { color: var(--muted); }
+.rules .picks-cell { min-width: 190px; }
+.rules .picks-cell a { display: inline-block; margin-right: 12px; }
+.rules .why { min-width: 260px; color: var(--muted); }
+.brief th, .brief td { white-space: normal; }
+.brief tbody th { font-weight: 700; font-size: var(--text-body); }
 .board-note { margin: 0 0 10px; }
 .finder { position: relative; flex: 0 1 320px; }
 .finder input[type='search'] { width: 100%; }

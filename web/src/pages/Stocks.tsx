@@ -6,8 +6,10 @@ import { rawHref } from '../lib/search';
 import { byHeat, codeOf, findStocks, heat, INDEX_NAMES, pricePoints, type Fill, type Pick as Chosen, type Stock } from '../lib/stocks';
 import { Empty, Fold, MARKETS, PageHead, Section, Seg, Stats, WithFile } from '../ui/bits';
 import { Chart, type Mark } from '../ui/Chart';
-import { NewsRow, type NewsItem } from '../ui/News';
-import { stockHref, useHistory, useNames, useNews, useStocks } from '../ui/names';
+import { CompanyTier } from './Candidates';
+import { Tier } from '../ui/Tiers';
+import { NewsRow, titleKey, type NewsItem } from '../ui/News';
+import { stockHref, useHistory, useNames, useNews, useStocks, useStocksFile } from '../ui/names';
 import { pickHistory } from '../ui/SignalLanes';
 import { activity } from '../ui/StockBoard';
 import { StockFinder } from '../ui/StockFinder';
@@ -34,6 +36,7 @@ const ONLY: [value: string, label: string, test: (r: Row) => boolean][] = [
   ['all', '모든 기업', () => true],
   ['act', '신호, 주문, 보유 중 하나라도', (r) => heat(r.s) > 0],
   ['signal', '전략 신호가 있는 기업', (r) => r.s.signals.length > 0],
+  ['tier', '오늘의 후보', (r) => !!r.s.tier],
   ['order', '페르소나 주문이 있는 기업', (r) => r.s.plans.length > 0],
   ['hold', '페르소나가 보유한 기업', (r) => r.s.holds.length > 0],
   ['trade', '리그에서 거래한 기업', (r) => r.trades > 0],
@@ -49,7 +52,7 @@ const COLS: VCol<Row>[] = [
   ) },
   { k: 'last', label: '현재가', w: '118px', right: true, sortable: false, render: ({ s }) => money(s.last, s.cur) },
   { k: 'move', label: '등락률', w: '84px', right: true, render: ({ s }) => <span className={tone(s.change)}>{pct(s.change, true)}</span> },
-  { k: 'act', label: '신호와 페르소나', w: '196px', wide: true, render: ({ s }) => activity(s) || <span className="quiet">없음</span> },
+  { k: 'act', label: '신호와 페르소나', w: '196px', wide: true, render: ({ s }) => <>{s.tier && <><Tier t={s.tier.tier} />{' '}</>}{activity(s) || (s.tier ? '' : <span className="quiet">없음</span>)}</> },
   { k: 'trades', label: '리그 거래', w: '88px', right: true, wide: true, render: (r) => r.trades || <span className="quiet">-</span> },
   { k: 'news', label: '뉴스', w: '64px', right: true, wide: true, render: (r) => r.news || <span className="quiet">-</span> },
   { k: 'cap', label: '시가총액', w: '104px', right: true, wide: true, render: ({ s }) => bigMoney(s.cap, s.cur) },
@@ -73,7 +76,7 @@ export function Stocks() {
   const rows = useMemo(() => {
     const hits = new Map<string, number>();
     for (const x of news) for (const c of x.stocks) hits.set(c, (hits.get(c) ?? 0) + 1);
-    return [...stocks.values()].filter((s) => s.etf === (kind === 'etf')).map((s): Row => ({ s, news: hits.get(s.code) || ownNews(s).length, trades: s.tests.length + s.live.length }));
+    return [...stocks.values()].filter((s) => s.etf === (kind === 'etf')).map((s): Row => ({ s, news: Math.max(hits.get(s.code) ?? 0, ownNews(s).length), trades: s.tests.length + s.live.length }));
   }, [stocks, news, kind]);
   const etfs = useMemo(() => [...stocks.values()].filter((s) => s.etf).length, [stocks]);
   const inMarket = useMemo(() => rows.filter((r) => m === 'all' || r.s.market === m), [rows, m]);
@@ -152,12 +155,24 @@ const Pick = ({ label, value, onChange, options }: { label: string; value: strin
 );
 
 /** News that stocks.json attaches to a company, for articles the general feeds no longer carry. */
-const ownNews = (s: Stock): NewsItem[] =>
-  arr(s.extra?.news ?? s.extra?.news_mentions).filter((x) => typeof x?.title === 'string').map((x, i) => ({ id: String(x.id ?? x.content_id ?? i), title: x.title, time: String(x.time ?? x.published_at ?? x.date ?? ''), url: x.url, text: x.summary ?? x.snippet, importance: Number(x.importance ?? 0), importanceLabel: x.importance_label, tags: [], category: x.category, from: '종목 파일', stocks: [s.code], raw: x }));
+const ownNews = (s: Stock): NewsItem[] => {
+  const seen = new Map<string, NewsItem>();
+  arr(s.extra?.news_mentions ?? s.extra?.news).forEach((x, i) => {
+    if (typeof x?.title !== 'string') return;
+    const key = titleKey(x.title);
+    // The same article arrives from several feeds. The copy with a link is the useful one.
+    if (seen.has(key) && !x.url) return;
+    const big = typeof x.importance === 'string' ? x.importance : x.importance_label;
+    seen.set(key, { id: String(x.id ?? `${s.code}-${i}`), title: x.title, time: String(x.time ?? x.published_at ?? x.date ?? ''), url: x.url ?? undefined, text: x.summary ?? x.snippet, importance: typeof x.importance === 'number' ? x.importance : { '아주 큼': 3, 큼: 2, 보통: 1 }[String(big)] ?? 0, importanceLabel: big ?? undefined, tags: [], category: x.category, from: { newsboy: '뉴스보이', mockinvest: '모의투자 사이트', mockinvest_brief: '시장 정리' }[String(x.source)] ?? '종목 파일', stocks: [s.code], raw: x });
+  });
+  return [...seen.values()];
+};
 
 const bigMoney = (v: J, cur: string) => {
   const x = Number(v);
   if (!x) return '-';
+  if (cur === 'KRW' && x < 1e12) return `${num(x / 1e8, 0)}억원`;
+  if (cur !== 'KRW' && x < 1e9) return `$${num(x / 1e6, 0)}M`;
   return cur === 'KRW' ? `${num(x / 1e12, 1)}조원` : `$${num(x / 1e9, 0)}B`;
 };
 
@@ -185,13 +200,14 @@ export function strategySets(signals: J): { id: string; market: string; universe
 export function StockPage({ code: raw }: { code: string }) {
   const code = codeOf(raw.toUpperCase());
   const { stocks, live, league } = useStocks(true);
+  const file = useStocksFile();
   const s = stocks.get(code);
   const [more, setMore] = useState(false);
   const all = useNews();
   const news = useMemo(() => {
     const feed = all.filter((x) => x.stocks.includes(code) || x.tags.some((t) => codeOf(t) === code));
-    const titles = new Set(feed.map((x) => x.title));
-    return [...feed, ...(s ? ownNews(s).filter((x) => !titles.has(x.title)) : [])].sort((a, b) => b.time.localeCompare(a.time));
+    const titles = new Set(feed.map((x) => titleKey(x.title)));
+    return [...feed, ...(s ? ownNews(s).filter((x) => !titles.has(titleKey(x.title))) : [])].sort((a, b) => b.time.localeCompare(a.time));
   }, [all, s, code]);
   const peers = useMemo(() => [...stocks.values()].filter((x) => x.etf === !!s?.etf && x.market === s?.market), [stocks, s]);
   const near = useMemo(() => (s?.sector ? peers.filter((x) => x !== s && x.sector === s.sector).sort(byHeat).slice(0, 8) : []), [peers, s]);
@@ -200,8 +216,9 @@ export function StockPage({ code: raw }: { code: string }) {
   const next = peers[(i + 1) % peers.length];
   const prev = peers[(i - 1 + peers.length) % peers.length];
   const t = obj(s.toss);
-  const disclosures = arr(live.data?.mockinvest?.disclosures).filter((d) => codeOf(d?.symbol) === code);
-  const today = arr(t.candles_1d)[0];
+  const filed = arr(live.data?.mockinvest?.disclosures).filter((d) => codeOf(d?.symbol) === code);
+  const disclosures = [...filed, ...arr(s.extra?.disclosures).filter((d) => !filed.some((f) => f?.url === d?.url && f?.text === d?.text))];
+  const today = s.close ?? arr(t.candles_1d)[0];
   return (
     <>
       <header className="page-head quote">
@@ -224,20 +241,25 @@ export function StockPage({ code: raw }: { code: string }) {
         <Price s={s} />
         <Stats
           items={[
-            ['전일 종가', money(t.prev_close ?? null, s.cur)],
+            [s.close?.date ? `${s.close.date.slice(5)} 종가` : '전일 종가', money(s.close?.close ?? t.prev_close ?? null, s.cur)],
+            ['그날 등락률', pct(s.close?.day_change_pct ?? null, true)],
             ['최근 일봉 고가', money(today?.high ?? null, s.cur)],
             ['최근 일봉 저가', money(today?.low ?? null, s.cur)],
             ['거래량', num(today?.volume ?? null, 0)],
+            ['20일 평균 거래대금', bigMoney(s.extra?.liquidity?.avg_traded_value_20d, s.cur)],
             ['시가총액', bigMoney(s.cap, s.cur)],
             ['PER', num(s.fund?.trailingPE)],
           ].filter(([, v]) => v !== '-') as [string, string][]}
         />
       </Section>
+      <Section title="등급과 한도" aside={<a href={href(['candidates'])}>오늘의 후보</a>} data={s.tier}>
+        <CompanyTier code={code} market={s.market} file={file.data} />
+      </Section>
       <div className="home-news">
         <Section title="페르소나" aside={<a href={href(['league'], { m: s.market })}>리그 순위</a>}>
           <WithFile file="league.json" s={league}>{(d) => <People s={s} league={d} />}</WithFile>
         </Section>
-        <Section title="전략 T1부터 T6" aside={<a href={href(['signals'], { m: s.market })}>신호 전체</a>}>
+        <Section title="전략 신호" aside={<a href={href(['signals'], { m: s.market })}>신호 전체</a>}>
           <Seats s={s} quiet={![...stocks.values()].some((x) => !x.etf && x.signals.length)} />
         </Section>
       </div>
@@ -254,8 +276,8 @@ export function StockPage({ code: raw }: { code: string }) {
               {disclosures.map((d: J, k: number) => (
                 <li key={k} className="news">
                   <h3>{/^https?:/.test(d.url ?? '') ? <a href={d.url} target="_blank" rel="noopener noreferrer">{d.text ?? d.kind}</a> : (d.text ?? d.kind)}</h3>
-                  <p className="news-meta"><span>{when(d.time)}</span><span>{d.kind}</span>{!!d.big && <span className="strong">중요</span>}</p>
-                  <Rest data={d} shown={['symbol', 'time', 'kind', 'text', 'big', 'url']} />
+                  <p className="news-meta"><span>{when(d.time)}</span><span>{d.kind}</span>{!!(d.big ?? d.important) && <span className="strong">중요</span>}</p>
+                  <Rest data={d} shown={['symbol', 'time', 'kind', 'text', 'big', 'important', 'url']} />
                 </li>
               ))}
             </ul>
@@ -372,7 +394,7 @@ function Seats({ s, quiet }: { s: Stock; quiet: boolean }) {
     return <Empty>{etf || !quiet ? '여섯 전략 가운데 이 종목을 고른 기록이 없습니다.' : '여섯 전략은 지금까지 ETF만 골랐습니다. 개별 기업 신호가 자료에 들어오면 이 자리에 나타납니다.'}</Empty>;
   return (
     <div className="stack">
-      {s.signals.length > 0 && <ul className="links">{s.signals.map((g, i) => <li key={i}><b>{g.seat}</b> {g.text ? enumText(g.text) : '신호 있음'}{g.raw && typeof g.raw === 'object' && <Rest data={g.raw} shown={['trader', 'strategy', 'seat', 'signal', 'action']} />}</li>)}</ul>}
+      {s.signals.length > 0 && <ul className="links">{s.signals.map((g, i) => <li key={i}><b>{g.seat}</b> {g.text ? enumText(g.text) : '오늘 고름'}{g.raw && typeof g.raw === 'object' && <Rest data={g.raw} shown={['trader', 'strategy', 'seat', 'signal', 'action']} />}</li>)}</ul>}
       {rows.length ? <ul className="links">{rows.map((r) => <li key={r.seat + r.universe}><b>{r.seat} {r.name}</b> {r.pick?.date} 선택, 점수 {num(r.pick?.score, 4)}</li>)}</ul> : !s.signals.length && <p>지금 이 종목을 고른 전략은 없습니다.</p>}
       <Table rows={hits} cols={[{ k: 'seat', label: '전략' }, 'name', { k: 'n', label: '고른 세션' }, { k: 'last', label: '마지막 선택일' }]} caption="선택 이력" />
     </div>
