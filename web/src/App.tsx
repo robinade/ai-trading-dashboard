@@ -1,21 +1,20 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { obj, useFile } from './lib/data';
 import { go, href, useRoute } from './lib/router';
 import { Safe } from './ui/bits';
 import { Home } from './pages/Home';
+import { Accounts } from './pages/Accounts';
+import { Signals } from './pages/Signals';
+import { Meetings } from './pages/Meetings';
+import { League } from './pages/League';
+import { Learning } from './pages/Learning';
+import { Live } from './pages/Live';
+import { Backtests } from './pages/Backtests';
+import { Team } from './pages/Team';
+import { Docs } from './pages/Docs';
+import { DataHome, DataFile } from './pages/Data';
+import { Search } from './pages/Search';
 
-const Accounts = lazy(() => import('./pages/Accounts').then((m) => ({ default: m.Accounts })));
-const Signals = lazy(() => import('./pages/Signals').then((m) => ({ default: m.Signals })));
-const Meetings = lazy(() => import('./pages/Meetings').then((m) => ({ default: m.Meetings })));
-const League = lazy(() => import('./pages/League').then((m) => ({ default: m.League })));
-const Learning = lazy(() => import('./pages/Learning').then((m) => ({ default: m.Learning })));
-const Live = lazy(() => import('./pages/Live').then((m) => ({ default: m.Live })));
-const Backtests = lazy(() => import('./pages/Backtests').then((m) => ({ default: m.Backtests })));
-const Team = lazy(() => import('./pages/Team').then((m) => ({ default: m.Team })));
-const Docs = lazy(() => import('./pages/Docs').then((m) => ({ default: m.Docs })));
-const DataHome = lazy(() => import('./pages/Data').then((m) => ({ default: m.DataHome })));
-const DataFile = lazy(() => import('./pages/Data').then((m) => ({ default: m.DataFile })));
-const Search = lazy(() => import('./pages/Search').then((m) => ({ default: m.Search })));
 
 const NAV: [string, string, string][] = [
   ['', '홈', '오늘의 행동과 비교'],
@@ -97,7 +96,7 @@ export function App() {
       </header>
       <main id="main" tabIndex={-1}>
         <Safe key={path.join('/')} data={obj(undefined)}>
-          <Suspense fallback={<p className="empty">화면을 준비하는 중입니다.</p>}>{view()}</Suspense>
+          {view()}
         </Safe>
       </main>
       <footer className="foot">
