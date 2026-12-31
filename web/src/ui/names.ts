@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { isMissing, obj, useFile, type J } from '../lib/data';
 import { href } from '../lib/router';
+import { viewsByCode } from '../lib/ensemble';
 import { buildStocks, codeOf, historyOf, isCode, knownCodes, koName, newsNames, stockRecords, type Day, type Stock } from '../lib/stocks';
 import { mergeNews, type NewsItem } from './News';
 
@@ -45,6 +46,7 @@ export const isSymbol = isCode;
 export const stockHref = (s: string) => href(['stocks', codeOf(s)]);
 
 export const useStocksFile = () => useFile('stocks.json');
+export const useAnalysts = () => useFile('analysts.json');
 
 /** Stored daily closes. Only company pages ask for this file, and it covers only some companies. */
 export function useHistory(code: string): { days: Day[]; status: 'none' | 'loading' | 'error' | 'ready' } {
@@ -68,7 +70,8 @@ export function useStocks(wait = false): { stocks: Map<string, Stock>; live: J; 
   const live = useFile('live.json');
   const file = useStocksFile();
   const league = useFile('league.json', !wait || live.status === 'ready' || live.status === 'error');
-  const key = [live.data, league.data, file.data];
-  if (!memo || memo.key.some((k, i) => k !== key[i])) memo = { key, map: buildStocks(...(key as [J, J, J])) };
+  const analysts = useAnalysts();
+  const key = [live.data, league.data, file.data, analysts.data];
+  if (!memo || memo.key.some((k, i) => k !== key[i])) memo = { key, map: buildStocks(live.data, league.data, file.data, viewsByCode(analysts.data)) };
   return { stocks: memo.map, live, league, leagueReady: league.status === 'ready' };
 }

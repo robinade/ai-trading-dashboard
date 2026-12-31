@@ -1,7 +1,7 @@
 const L: Record<string, string> = {
   // files
   'meta.json': '생성 정보와 원천 상태', 'accounts.json': '계좌', 'signals.json': '신호', 'decisions.json': '결정과 체결', 'meetings.json': '회의',
-  'league.json': '페르소나 리그', 'learning.json': '학습과 연구', 'live.json': '시황', 'stocks.json': '종목', 'stocks_history.json': '종목 가격 기록', 'backtests.json': '백테스트', 'team.json': '팀',
+  'league.json': '페르소나 리그', 'learning.json': '학습과 연구', 'live.json': '시황', 'stocks.json': '종목', 'stocks_history.json': '종목 가격 기록', 'analysts.json': '애널리스트 앙상블', 'backtests.json': '백테스트', 'team.json': '팀',
   'docs.json': '문서', 'extras.json': '추가 데이터', 'index.json': '파일 목록',
   // common
   id: 'ID', name: '이름', name_kr: '이름', name_en: '영문 이름', description: '설명', market: '시장', currency: '통화', note: '안내', notes: '메모',
@@ -39,7 +39,7 @@ const L: Record<string, string> = {
   backtest: '백테스트', qualification: '예선', holdout: '홀드아웃', seat: '전략', saved_latest_snapshot: '저장된 신호 스냅샷', signals: '신호',
   eligible: '후보 종목과 점수',
   // decisions
-  decision_date: '결정일', action: '행동', weight_pct_of_cash: '현금 대비 비중', stop_pct: '손절 폭', max_hold_sessions: '최대 보유 세션',
+  decision_date: '결정일', action: '행동', weight_pct_of_cash: '현금 대비 비중', stop_pct: '손절 폭',
   proposer: '제안자', rationale: '근거', risk_verdict: '리스크 판정', matched_team_execution_indices: '연결된 체결', decisions: '결정', executions: '체결',
   matching_note: '연결 방식',
   // meetings
@@ -62,6 +62,7 @@ const L: Record<string, string> = {
   // results
   window: '구간', baseline_net: '순이익', baseline_profit_pct: '수익률', largest_winner_net: '최대 수익 거래', largest_winner_pct: '최대 수익 거래 비율',
   largest_winner_trade: '최대 수익 거래 정보', adjusted_net: '최대 수익 거래 제외 순이익', adjusted_profit_pct: '최대 거래 제외 수익률',
+  distinct_symbols_traded: '거래한 종목 수', benchmark_bh_max_dd_pct: '지수 최대 낙폭', avg_exposure_pct: '평균 투자 비율', exposure_pct: '평균 투자 비율', champion_t5_etf_holdout_pct: 'ETF T5 홀드아웃 수익률', holdout_sharpe_daily: '홀드아웃 일간 샤프', dsr_after_fix_logged_variance: '운이 아닐 확률(기록 분산)', passes_luck_bar: '95% 기준 통과', positions_value: '보유 평가액', probation_pct: '수습 비중', champion: '기준 전략', data_notes: '자료 메모', league50_side_comparison: '리그 50종목 비교', coverage: '자료 범위',
   stressed_net: '비용 3배 순이익', stressed_profit_pct: '비용 3배 수익률', baseline_max_dd_pct: '최대 낙폭', stressed_max_dd_pct: '비용 3배 낙폭',
   baseline_trades: '거래 수', stressed_trades: '비용 3배 거래 수', baseline_fees: '수수료', stressed_fees: '비용 3배 수수료', baseline_gross: '비용 전 손익',
   ending_cash: '종료 현금', signal_rows: '신호 수', cash_signals: '현금 신호 수', failed_conditions: '탈락 사유', provisional_rank: '예선 잠정 순위',
@@ -98,6 +99,14 @@ const L: Record<string, string> = {
   meeting_room: '회의실', roster: '봇 명단', role: '역할', skills: '스킬', protocol: '운영 규칙', protocol_sections: '운영 규칙 구역', slug: '스킬 ID',
   owner_roles: '담당 역할', covers: '담당 항목', draft: '초안', body: '설치본', requested_skills_mapping: '요청 항목 대응표', skill_index: '스킬 목록',
   source_repositories: '참고 저장소', documents: '문서', historical: '이전 백업',
+  // analysts
+  technical: '기술', valuation: '밸류에이션', sentiment: '뉴스 심리', analyst_summary: '분석군별 의견 수', data_coverage: '자료가 있는 비율', coverage_pct: '자료가 있는 비율',
+  family_weights: '분석군 반영 비율', ensemble_score: '앙상블 점수', ensemble_confidence: '앙상블 확신', ensemble_signal: '앙상블 의견', agreement_count: '강세 분석군', bullish: '강세', neutral: '중립', bearish: '약세',
+  suggested_weight_pct: '제안 비중', suggested_stop_pct: '손절', max_hold_sessions: '최대 보유 세션', qualified_count: '조건을 채운 기업', forward_registry: '전진 검증 등록', forward_picks: '날짜별 추천 기록', forward_tracking: '전진 검증',
+  probation_sizing: '수습 한도', liquidity_filter: '유동성 조건', signal_thresholds: '의견 기준 점수', available_count: '의견을 낸 기업', trend_score: '추세 점수', mom_score: '모멘텀 점수', rsi14: 'RSI(14일)', t_rules_hit: '충족한 규칙', atr20_pct: '하루 평균 변동폭(20일)',
+  roe_pct: 'ROE', operating_margin_pct: '영업이익률', profit_margin_pct: '순이익률', revenue_growth_pct: '매출 성장률', earnings_growth_pct: '이익 성장률', debt_to_equity: '부채비율', current_ratio: '유동비율', fcf_positive: '잉여현금흐름 흑자',
+  forward_pe: '선행 PER', trailing_pe: 'PER', price_to_book: 'PBR', ev_to_ebitda: 'EV/EBITDA', fcf_yield_pct: '잉여현금흐름 수익률', peg_ratio: 'PEG', available_factors: '쓴 지표 수', evaluated: '평가한 투자자', bullish_count: '강세', bearish_count: '약세', neutral_count: '중립', top_supporters: '가장 강하게 산 투자자', article_count: '기사 수',
+  universe_total: '전체 기업', liquidity_passed: '유동성 통과', skipped_history: '기록 부족으로 제외', skipped_liquidity: '거래대금 부족으로 제외', eligible_count: '조건을 채운 종목', team_proposal_status: '팀 제안 등급', top_candidates: '상위 후보', stock_universes: '개별 기업 전략', symbol_count: '종목 수', liquidity_rule: '유동성 조건', top3: '상위 3곳', pick_kind: '종류', pick_name_kr: '이름',
   // stocks
   tier: '등급', tier_ko: '등급', tier_candidates: '오늘의 후보', candidates: '후보', daily_basket: '오늘의 바구니', in_daily_basket: '바구니', rule_tiers: '규칙 등급',
   tier_definitions: '등급 뜻', policy: '등급 규정', adopted: '정식', probation: '수습', rejected: '탈락', max_position_pct: '최대 비중', max_position_basis: '비중 기준',

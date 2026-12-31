@@ -1,5 +1,6 @@
 import { arr, obj, type J } from '../lib/data';
-import { enumText, money, num, pct, tone, type Cur } from '../lib/format';
+import { rowsOf } from '../lib/universe';
+import { n, enumText, money, num, pct, tone, type Cur } from '../lib/format';
 import { rawHref, type Path } from '../lib/search';
 import { Chart } from './Chart';
 import { Empty, Fold, Stats } from './bits';
@@ -7,16 +8,23 @@ import { useNames } from './names';
 import { Table } from './Table';
 import { Rest, Value } from './Value';
 
-export const asReturn = (curve: J, capital: number) => arr(curve).map((p) => ({ d: p?.date, v: typeof p?.equity === 'number' && capital ? (p.equity / capital - 1) * 100 : null }));
+export const asReturn = (curve: J, capital: number) => rowsOf(curve).map((p) => ({ d: p?.date, v: typeof p?.equity === 'number' && capital ? (p.equity / capital - 1) * 100 : null }));
 export const asDrawdown = (rows: J) => arr(rows).map((p) => ({ d: p?.date, v: typeof p?.drawdown_pct === 'number' ? -p.drawdown_pct : null }));
 /** Backtest files carry equity only, so the drawdown line is derived from it. */
 export function drawdownOf(curve: J) {
   let peak = -Infinity;
-  return arr(curve).map((p) => {
+  return rowsOf(curve).map((p) => {
     if (typeof p?.equity !== 'number') return { d: p?.date, v: null };
     peak = Math.max(peak, p.equity);
     return { d: p.date, v: (p.equity / peak - 1) * 100 };
   });
+}
+/** The stop price of a position, worked out from the entry when only a percentage is stored. */
+export function stopOf(p: J): number | null {
+  const given = n(p?.stop) ?? n(p?.stop_price);
+  if (given !== null) return given;
+  const [entry, gap] = [n(p?.entry_price), n(p?.stop_pct)];
+  return entry !== null && gap !== null ? entry * (1 - (gap < 1 ? gap : gap / 100)) : null;
 }
 export const signed = (v: number) => pct(v, true);
 
@@ -24,7 +32,7 @@ export function pendingText(p: J, names: (s: string) => string): string {
   if (p === null || p === undefined) return '계획 없음';
   if (Array.isArray(p)) {
     if (!p.length) return '유지 또는 현금';
-    return p.map((o) => (o?.target_weights ? `리밸런싱 ${Object.keys(o.target_weights).length}종목` : `${enumText(o?.type)} ${names(o?.symbol ?? '')}`)).join(', ');
+    return p.map((o) => (o?.target_weights ? `리밸런싱 ${Object.keys(o.target_weights).length}종목` : `${enumText(o?.type ?? o?.action ?? o?.side)} ${names(o?.symbol ?? '')}`)).join(', ');
   }
   if (!p.action || p.action === 'CASH') return '현금 보유';
   return `${enumText(p.action)}${p.symbol ? ' ' + names(p.symbol) : ''}`;
@@ -72,7 +80,7 @@ export function AccountView({ acc, name, file, at }: { acc: J; name: string; fil
       </div>
       <div>
         <h3>보유 종목</h3>
-        {arr(a.positions).length ? <Table rows={a.positions} ctx={ctx} cols={['symbol', 'shares', 'entry_date', 'entry_price', 'last_close', 'market_value', 'unrealized_pnl', 'weight_pct', 'stop']} caption="보유 종목" /> : <Empty>지금은 보유한 종목이 없습니다. 자본 전부가 현금입니다.</Empty>}
+        {arr(a.positions).length ? <Table rows={a.positions} ctx={ctx} cols={['symbol', 'shares', 'entry_date', 'entry_price', 'last_close', 'market_value', 'unrealized_pnl', 'weight_pct', { k: 'stop', label: '손절가', right: true, get: stopOf, render: (p) => money(stopOf(p), cur) }]} caption="보유 종목" /> : <Empty>지금은 보유한 종목이 없습니다. 자본 전부가 현금입니다.</Empty>}
       </div>
       <div>
         <h3>다음 세션 예정 주문</h3>

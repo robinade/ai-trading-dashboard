@@ -3,10 +3,12 @@ import { arr, obj, useFile, type J } from '../lib/data';
 import { cell, enumText, money, num, pct, tone, when } from '../lib/format';
 import { href, setQuery, useParam } from '../lib/router';
 import { rawHref } from '../lib/search';
+import { universeName } from '../lib/universe';
 import { byHeat, codeOf, findStocks, heat, INDEX_NAMES, pricePoints, type Fill, type Pick as Chosen, type Stock } from '../lib/stocks';
 import { Empty, Fold, MARKETS, PageHead, Section, Seg, Stats, WithFile } from '../ui/bits';
 import { Chart, type Mark } from '../ui/Chart';
 import { CompanyTier } from './Candidates';
+import { CompanyViews } from '../ui/Ensemble';
 import { Tier } from '../ui/Tiers';
 import { NewsRow, titleKey, type NewsItem } from '../ui/News';
 import { stockHref, useHistory, useNames, useNews, useStocks, useStocksFile } from '../ui/names';
@@ -24,6 +26,7 @@ interface Row { s: Stock; news: number; trades: number }
 const size = (s: Stock) => (s.cap === null ? null : s.cur === 'KRW' ? s.cap / 1400 : s.cap);
 const SORTS: [key: string, label: string, get: (r: Row) => number | string | null][] = [
   ['-act', '신호와 주문 많은 순', (r) => heat(r.s)],
+  ['-view', '앙상블 점수 높은 순', (r) => (typeof r.s.view?.ensemble_score === 'number' ? r.s.view.ensemble_score : null)],
   ['-move', '많이 오른 순', (r) => r.s.change],
   ['move', '많이 내린 순', (r) => r.s.change],
   ['-cap', '시가총액 큰 순', (r) => size(r.s)],
@@ -36,7 +39,8 @@ const ONLY: [value: string, label: string, test: (r: Row) => boolean][] = [
   ['all', '모든 기업', () => true],
   ['act', '신호, 주문, 보유 중 하나라도', (r) => heat(r.s) > 0],
   ['signal', '전략 신호가 있는 기업', (r) => r.s.signals.length > 0],
-  ['tier', '오늘의 후보', (r) => !!r.s.tier],
+  ['view', '앙상블 상위 기업', (r) => !!r.s.view],
+  ['tier', '규칙이 고른 후보', (r) => !!r.s.tier],
   ['order', '페르소나 주문이 있는 기업', (r) => r.s.plans.length > 0],
   ['hold', '페르소나가 보유한 기업', (r) => r.s.holds.length > 0],
   ['trade', '리그에서 거래한 기업', (r) => r.trades > 0],
@@ -177,24 +181,29 @@ const bigMoney = (v: J, cur: string) => {
 };
 
 /** T1 to T6 picks that involve this company, from whichever universe they come. */
-function usePicks(code: string): { rows: Chosen[]; seats: number; hits: { seat: string; name: string; n: number; last: string }[] } {
+function usePicks(code: string): { rows: Chosen[]; seats: number; hits: { seat: string; name: string; group: string; n: number; last: string }[] } {
   const signals = useFile('signals.json');
   return useMemo(() => {
     const rows: Chosen[] = [];
-    const hits = new Map<string, { seat: string; name: string; n: number; last: string }>();
+    const hits = new Map<string, { seat: string; name: string; group: string; n: number; last: string }>();
     let seats = 0;
     for (const st of strategySets(signals.data)) {
       seats++;
-      if (codeOf(st.data?.latest?.pick) === code) rows.push({ seat: st.id, name: st.data?.name ?? '', pick: st.data.latest, universe: st.universe });
+      if (codeOf(st.data?.latest?.pick) === code && !rows.some((r) => r.seat === st.id)) rows.push({ seat: st.id, name: st.data?.name ?? '', pick: st.data.latest, universe: st.universe });
       const days = [...pickHistory(st.data)].filter(([, p]) => codeOf(p) === code).map(([d]) => d).sort();
-      if (days.length) hits.set(st.id + st.universe, { seat: st.id, name: st.data?.name ?? '', n: days.length, last: days.at(-1)! });
+      if (days.length) hits.set(st.id + st.universe, { seat: st.id, name: st.data?.name ?? '', group: universeName(st.universe), n: days.length, last: days.at(-1)! });
     }
     return { rows, seats, hits: [...hits.values()] };
   }, [signals.data, code]);
 }
 
 export function strategySets(signals: J): { id: string; market: string; universe: string; data: J }[] {
-  return MARKETS.flatMap(([m]) => Object.entries(obj(signals?.markets?.[m]?.strategies)).map(([id, data]) => ({ id, market: m, universe: 'etf', data: data as J })));
+  const info = new Map(arr(signals?.strategies).map((x) => [x?.id, x?.name]));
+  const of = (M: J, market: string, universe: string) => Object.entries(obj(M?.strategies)).map(([id, x]: [string, J]) => ({ id, market, universe, data: { ...obj(x), name: x?.name ?? info.get(id) } }));
+  return MARKETS.flatMap(([m]) => [
+    ...Object.entries(obj(signals?.stock_universes?.markets?.[m])).flatMap(([u, M]) => of(M, m, u)),
+    ...of(signals?.markets?.[m], m, 'etf'),
+  ]);
 }
 
 export function StockPage({ code: raw }: { code: string }) {
@@ -252,7 +261,12 @@ export function StockPage({ code: raw }: { code: string }) {
           ].filter(([, v]) => v !== '-') as [string, string][]}
         />
       </Section>
-      <Section title="등급과 한도" aside={<a href={href(['candidates'])}>오늘의 후보</a>} data={s.tier}>
+      {!s.etf && (
+        <Section title="애널리스트 의견" aside={<a href={href(['candidates'])}>오늘의 순위</a>} data={s.view}>
+          <CompanyViews key={code} code={code} market={s.market} />
+        </Section>
+      )}
+      <Section title="규칙 등급과 한도" aside={<a href={href(['candidates'])}>오늘의 후보</a>} data={s.tier}>
         <CompanyTier code={code} market={s.market} file={file.data} />
       </Section>
       <div className="home-news">
@@ -394,9 +408,9 @@ function Seats({ s, quiet }: { s: Stock; quiet: boolean }) {
     return <Empty>{etf || !quiet ? '여섯 전략 가운데 이 종목을 고른 기록이 없습니다.' : '여섯 전략은 지금까지 ETF만 골랐습니다. 개별 기업 신호가 자료에 들어오면 이 자리에 나타납니다.'}</Empty>;
   return (
     <div className="stack">
-      {s.signals.length > 0 && <ul className="links">{s.signals.map((g, i) => <li key={i}><b>{g.seat}</b> {g.text ? enumText(g.text) : '오늘 고름'}{g.raw && typeof g.raw === 'object' && <Rest data={g.raw} shown={['trader', 'strategy', 'seat', 'signal', 'action']} />}</li>)}</ul>}
+      {s.signals.some((g) => !rows.some((r) => r.seat === g.seat)) && <ul className="links">{s.signals.filter((g) => !rows.some((r) => r.seat === g.seat)).map((g, i) => <li key={i}><b>{g.seat}</b> {g.text ? enumText(g.text) : '오늘 고름'}{g.raw && typeof g.raw === 'object' && <Rest data={g.raw} shown={['trader', 'strategy', 'seat', 'signal', 'action']} />}</li>)}</ul>}
       {rows.length ? <ul className="links">{rows.map((r) => <li key={r.seat + r.universe}><b>{r.seat} {r.name}</b> {r.pick?.date} 선택, 점수 {num(r.pick?.score, 4)}</li>)}</ul> : !s.signals.length && <p>지금 이 종목을 고른 전략은 없습니다.</p>}
-      <Table rows={hits} cols={[{ k: 'seat', label: '전략' }, 'name', { k: 'n', label: '고른 세션' }, { k: 'last', label: '마지막 선택일' }]} caption="선택 이력" />
+      <Table rows={hits} cols={[{ k: 'seat', label: '전략' }, 'name', { k: 'group', label: '대상' }, { k: 'n', label: '고른 세션' }, { k: 'last', label: '마지막 선택일' }]} caption="선택 이력" />
     </div>
   );
 }

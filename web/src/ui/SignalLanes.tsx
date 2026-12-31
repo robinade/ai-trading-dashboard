@@ -15,6 +15,7 @@ export function pickHistory(strategy: J): Map<string, string> {
   put(h.paper, 'date');
   put(h.team, 'date');
   put(h.signals_log, 'signal_date');
+  if (Array.isArray(strategy?.history)) put(strategy.history, 'signal_date');
   const l = strategy?.latest;
   if (l?.date && l.pick) m.set(l.date, l.pick);
   return m;

@@ -97,6 +97,8 @@ export interface Stock {
   close?: J;
   /** Adoption tier of the rules behind today's pick, with size and stop limits. */
   tier?: J;
+  /** The multi-analyst record, for companies the ensemble ranked. */
+  view?: J;
   /** This company's record in stocks.json, once that file is published. */
   extra?: J;
   plans: Plan[];
@@ -196,7 +198,7 @@ export function stockRecords(file: J): Map<string, J> {
   return out;
 }
 
-export function buildStocks(live: J, league: J, file: J): Map<string, Stock> {
+export function buildStocks(live: J, league: J, file: J, views?: Map<string, J>): Map<string, Stock> {
   const out = new Map<string, Stock>();
   const toss = new Map<string, J>(Object.entries(obj(live?.toss?.quotes)).map(([k, v]) => [codeOf(k), v]));
   const eff = new Map<string, J>(Object.entries(obj(live?.effective_quotes)).map(([k, v]) => [codeOf(k), v]));
@@ -223,7 +225,7 @@ export function buildStocks(live: J, league: J, file: J): Map<string, Stock> {
       last: n(q?.last) ?? n(close?.close) ?? n(x?.price) ?? n(x?.last) ?? n(x?.close),
       change: changeOf(q, close, market) ?? n(x?.change_pct),
       source: later || (!e && t) ? 'toss' : (e?.source ?? undefined), asOf: q?.last !== undefined && q?.last !== null ? (q.timestamp ?? undefined) : (close?.date ?? x?.as_of ?? undefined),
-      close, tier: x?.tier ?? undefined, near: nearOf(x),
+      close, tier: x?.tier ?? undefined, view: views?.get(code), near: nearOf(x),
       cap: n(f?.marketCap) ?? n(x?.market_cap) ?? n(x?.marketCap), indexes: indexesOf(x), signals: signalsOf(x),
       toss: t, fund: f, extra: x, plans: [], holds: [], live: [], tests: [],
     });

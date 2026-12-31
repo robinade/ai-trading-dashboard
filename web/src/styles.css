@@ -208,7 +208,12 @@ tbody tr:hover > * { background: var(--tint); }
 .rules .picks-cell { min-width: 190px; }
 .rules .picks-cell a { display: inline-block; margin-right: 12px; }
 .rules .why { min-width: 260px; color: var(--muted); }
+.views th, .views td { white-space: normal; }
+.views tbody th { min-width: 92px; }
+.views td { white-space: nowrap; }
+.views .why { white-space: normal; min-width: 280px; }
 .brief th, .brief td { white-space: normal; }
+.brief td small { white-space: nowrap; }
 .brief tbody th { font-weight: 700; font-size: var(--text-body); }
 .board-note { margin: 0 0 10px; }
 .finder { position: relative; flex: 0 1 320px; }
@@ -387,6 +392,8 @@ mark { background: var(--mark); color: inherit; }
 
 @media (max-width: 1120px) {
   .mast { gap: 16px; }
+  .roomy { display: none; }
+  .co { display: inline-block; max-width: 126px; white-space: normal; }
   .mast nav { display: none; }
   .menu { display: block; }
   .search-link { margin-left: auto; }

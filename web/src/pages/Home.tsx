@@ -13,6 +13,7 @@ import { SEATS, SignalLanes } from '../ui/SignalLanes';
 import { StockBoard } from '../ui/StockBoard';
 import { Table } from '../ui/Table';
 import { CandidateBrief } from './Candidates';
+import { TeamView } from '../ui/TeamView';
 import { StockFinder } from '../ui/StockFinder';
 import { buyers, featured, heat, type Stock } from '../lib/stocks';
 
@@ -43,6 +44,11 @@ export function Home() {
       </div>
 
       <CandidateBrief />
+      {acc?.team && (
+        <Section title="팀 계좌" aside={<a href={href(['accounts'])}>계좌 자세히</a>} data={acc.team}>
+          <TeamView team={acc.team} brief />
+        </Section>
+      )}
 
       {MARKETS.map(([m, t]) => {
         const all = companies.filter((s) => s.market === m);
@@ -115,9 +121,9 @@ export function Home() {
       </Section>
 
       <div className="second">
-        <Section title="기준 계좌와 ETF 전략" aside={<a href={href(['accounts'])}>계좌 자세히</a>}>
+        <Section title="기준 계좌와 ETF 전략" aside={<a href={href(['accounts'], { a: 't5' })}>계좌 자세히</a>}>
           <p className="lede">
-            {acc ? `T5 기준 계좌의 다음 계획은 미국 ${plan('us')}, 한국 ${plan('kr')}입니다. ` : ''}T1부터 T6까지의 전략과 비교 기준은 ETF로 움직입니다.
+            {acc ? `T5 기준 계좌의 다음 계획은 미국 ${plan('us')}, 한국 ${plan('kr')}입니다. ` : ''}기준 계좌와 비교 기준은 ETF만 거래합니다.
           </p>
           <WithFile file="accounts.json" s={accounts}>{(a) => <Compare acc={a} meta={meta.data} live={live.data} league={league.data} />}</WithFile>
           <Fold title="오늘 누가 무엇을 하는지 전체 표">
@@ -192,7 +198,7 @@ function Wanted({ companies }: { companies: Stock[] }) {
                       <td>
                         {s.holds.map((h, i) => <span key={'h' + i}>{person(h)} 보유 {h.pos?.weight_pct !== undefined ? pct(h.pos.weight_pct, false, 0) : `${num(h.pos?.shares, 0)}주`}</span>)}
                         {s.plans.map((p, i) => <span key={i}>{person(p)} {p.weight !== null ? `비중 ${pct(p.weight * 100, false, 0)}` : enumText(p.type)}</span>)}
-                        {s.signals.map((g, i) => <span key={'g' + i}><a href={href(['signals'], { m, t: g.seat })}>{g.seat}</a> {g.text ? enumText(g.text) : '신호'}</span>)}
+                        {s.signals.map((g, i) => <span key={'g' + i}><a href={/^T/.test(g.seat) ? href(['signals'], { m, t: g.seat }) : href(['candidates'])}>{g.seat}</a> {g.text ? enumText(g.text) : '신호'}</span>)}
                       </td>
                       <td className={`r ${tone(s.change) ?? ''}`}>{pct(s.change, true)}</td>
                     </tr>
@@ -286,7 +292,7 @@ function Today({ acc, signals, league }: { acc: J; signals: J; league: J }) {
                 const l = latest(m, t);
                 return (
                   <td key={m} className={l?.pick && l.pick !== 'CASH' ? 'has-pick' : 'quiet'}>
-                    <a href={href(['signals'], { m, t })}>{l?.pick ? names(l.pick) : '-'}</a>
+                    <a href={href(['signals'], { m, t, u: 'etf' })}>{l?.pick ? names(l.pick) : '-'}</a>
                   </td>
                 );
               })}

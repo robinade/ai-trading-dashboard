@@ -79,7 +79,7 @@ const ENUM: Record<string, string> = {
   'Information Technology': '기술', 'Health Care': '헬스케어', Financials: '금융', Telecommunications: '통신', 'Consumer Discretionary': '경기소비재', 'Consumer Staples': '필수소비재', Materials: '소재',
   Technology: '기술', 'Consumer Cyclical': '경기소비재', 'Communication Services': '커뮤니케이션', 'Financial Services': '금융', Healthcare: '헬스케어',
   'Consumer Defensive': '필수소비재', Energy: '에너지', Industrials: '산업재', 'Basic Materials': '소재', Utilities: '유틸리티', 'Real Estate': '부동산',
-  probation: '수습', signal_entry: '신호에 따라 매수', single_pick: '한 종목 선택', cross_sectional: '순위 상위 묶음', broad: '개별 기업', broad_combined: '기업과 ETF 함께',
+  probation: '수습', bullish: '강세', neutral: '중립', bearish: '약세', signal_entry: '신호에 따라 매수', single_pick: '한 종목 선택', cross_sectional: '순위 상위 묶음', broad: '개별 기업', broad_combined: '기업과 ETF 함께',
   paper: '논문', github_repo: 'GitHub 저장소', product: '제품 발표', news: '뉴스', x_post: 'X 글',
 };
 const ENUM_KEYS = new Set([

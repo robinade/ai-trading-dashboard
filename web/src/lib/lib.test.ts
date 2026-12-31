@@ -3,6 +3,10 @@ import { cell, money, pct } from './format';
 import { baselineLines, dsr, lessonLines, luckSharpe, mdSections, mdTables } from './parse';
 import { at, decodeAt, encodeAt, indexFile, query } from './search';
 import { buildStocks, codeOf, featured, findStocks, historyOf, indexesOf, isCode, knownCodes, mentions, newsNames, pricePoints, signalsOf, stockRecords } from './stocks';
+import { rankingOf, spoke, viewsByCode, voicesOf } from './ensemble';
+import { rowsOf, universeOf, universesIn } from './universe';
+import { mergeShards } from './shards';
+import { stopOf } from '../ui/AccountView';
 import { failText, ruleText, rulesOf } from './tiers';
 import { niceScale } from '../ui/Chart';
 
@@ -176,5 +180,48 @@ describe('stocks.json as published', () => {
     expect(failText('holdout 3x costs -0.27% <= 0')).toBe('홀드아웃 비용 3배 수익 -0.27%');
     expect(failText('qualification MDD 17.55/18.45% > 15%')).toBe('예선 최대 낙폭 17.55/18.45% (한도 15%)');
     expect(failText('something new')).toBe('something new');
+  });
+});
+
+describe('ensemble and universes', () => {
+  const file = { markets: { us: { candidates: [
+    { rank: 2, symbol: 'VLO', ensemble_score: 0.6 },
+    { rank: 1, symbol: 'FOX', ensemble_score: 0.61, analysts: { sentiment: { signal: 'neutral', score: 0, available: false }, technical: { signal: 'bullish', score: 0.8, available: true }, macro: { score: 0.1 } } },
+    { rank: 3 },
+  ] }, kr: null } };
+  it('ranks, skips broken rows and keeps unknown families', () => {
+    expect(rankingOf(file, 'us').map((r) => r.symbol)).toEqual(['FOX', 'VLO']);
+    expect(rankingOf(file, 'kr')).toEqual([]);
+    expect(voicesOf(rankingOf(file, 'us')[0]).map(([k, v]) => [k, spoke(v)])).toEqual([['technical', true], ['sentiment', false], ['macro', true]]);
+    expect(buildStocks({}, {}, { stocks: [{ symbol: 'FOX' }] }, viewsByCode(file)).get('FOX')!.view.rank).toBe(1);
+  });
+  it('offers company universes first and falls back to ETFs in older files', () => {
+    const d = { markets: { us: { strategies: {} } }, stock_universes: { markets: { us: { broad_combined: { strategies: {} }, broad: { strategies: { T1: {} } }, tier_candidates: {} } } } };
+    expect(universesIn(d, 'us').map(([k]) => k)).toEqual(['broad', 'broad_combined', 'etf']);
+    expect(universesIn({ markets: { us: {} } }, 'us').map(([k]) => k)).toEqual(['etf']);
+    expect(universeOf(d, 'us', 'broad').strategies).toEqual({ T1: {} });
+  });
+  it('reads column tables', () => {
+    expect(rowsOf({ format: 'columns', dates: ['a', 'b'], equity: [1, 2] })).toEqual([{ date: 'a', equity: 1 }, { date: 'b', equity: 2 }]);
+    expect(rowsOf({ format: 'columns', columns: ['x', 'y'], rows: [[1, 2]] })).toEqual([{ x: 1, y: 2 }]);
+    expect(rowsOf(undefined)).toEqual([]);
+  });
+});
+
+describe('shards and team positions', () => {
+  it('merges every fragment kind in order', () => {
+    const frag = (kind: string, path: (string | number)[], value?: unknown) => ({ kind, path, value });
+    expect(mergeShards([
+      { fragments: [frag('object', []), frag('object', ['m']), frag('array', ['m', 'rows']), frag('string', ['text'])] },
+      { fragments: [frag('append', ['m', 'rows'], [1, 2]), frag('append', ['text'], 'ab'), frag('value', ['m', 'x'], { y: 1 })] },
+      { fragments: [frag('append', ['m', 'rows'], [3]), frag('append', ['text'], 'c'), frag('value', ['m', 'rows', 0], 9)] },
+    ])).toEqual({ m: { rows: [9, 2, 3], x: { y: 1 } }, text: 'abc' });
+    expect(() => mergeShards([{ fragments: [frag('new', [])] }])).toThrow();
+  });
+  it('finds a stop price or works it out', () => {
+    expect(stopOf({ stop: 95, entry_price: 100, stop_pct: 4 })).toBe(95);
+    expect(stopOf({ entry_price: 100, stop_pct: 8 })).toBe(92);
+    expect(stopOf({ entry_price: 100, stop_pct: 0.04 })).toBe(96);
+    expect(stopOf({})).toBeNull();
   });
 });
