@@ -14,16 +14,18 @@ import { Team } from './pages/Team';
 import { Docs } from './pages/Docs';
 import { DataHome, DataFile } from './pages/Data';
 import { Search } from './pages/Search';
+import { StockPage, Stocks } from './pages/Stocks';
 
 
 const NAV: [string, string, string][] = [
-  ['', '홈', '오늘의 행동과 비교'],
-  ['accounts', '계좌', '자산, 낙폭, 원장'],
-  ['signals', '신호', 'T1부터 T6까지'],
-  ['meetings', '회의', '자료, 결정, 대화'],
+  ['', '홈', '기업 50곳과 오늘의 주문'],
+  ['stocks', '종목', '기업별 가격과 거래'],
   ['league', '리그', '페르소나 열두 명'],
-  ['learning', '학습', '교훈, 실험, 시도'],
+  ['signals', '신호', 'T1부터 T6까지'],
   ['live', '시황', '뉴스와 시세'],
+  ['accounts', '계좌', '자산, 낙폭, 원장'],
+  ['meetings', '회의', '자료, 결정, 대화'],
+  ['learning', '학습', '교훈, 실험, 시도'],
   ['backtests', '백테스트', '예선과 홀드아웃'],
   ['team', '팀', '봇, 규칙, 스킬'],
   ['docs', '문서', '모든 문서 전문'],
@@ -59,6 +61,7 @@ export function App() {
   const view = () => {
     switch (page) {
       case '': return <Home />;
+      case 'stocks': return path[1] ? <StockPage key={path[1]} code={path[1]} /> : <Stocks />;
       case 'accounts': return <Accounts />;
       case 'signals': return <Signals />;
       case 'meetings': return <Meetings />;

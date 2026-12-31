@@ -1,7 +1,7 @@
 const L: Record<string, string> = {
   // files
   'meta.json': '생성 정보와 원천 상태', 'accounts.json': '계좌', 'signals.json': '신호', 'decisions.json': '결정과 체결', 'meetings.json': '회의',
-  'league.json': '페르소나 리그', 'learning.json': '학습과 연구', 'live.json': '시황', 'backtests.json': '백테스트', 'team.json': '팀',
+  'league.json': '페르소나 리그', 'learning.json': '학습과 연구', 'live.json': '시황', 'stocks.json': '종목', 'backtests.json': '백테스트', 'team.json': '팀',
   'docs.json': '문서', 'extras.json': '추가 데이터', 'index.json': '파일 목록',
   // common
   id: 'ID', name: '이름', name_kr: '이름', name_en: '영문 이름', description: '설명', market: '시장', currency: '통화', note: '안내', notes: '메모',

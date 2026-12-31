@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { J } from '../lib/data';
 import { cell, n, type Ctx } from '../lib/format';
 import { label } from '../lib/labels';
-import { useNames } from './names';
+import { isSymbol, stockHref, useNames } from './names';
 import { Value } from './Value';
 
 export interface Col {
@@ -28,6 +28,7 @@ interface Props {
   rawKeys?: boolean;
 }
 
+const SYMBOL_COLS = new Set(['symbol', 'pick', 'position', 'pending_symbol']);
 const nested = (v: J) => v !== null && typeof v === 'object' && !(Array.isArray(v) && v.every((x) => x === null || typeof x !== 'object'));
 
 export function Table({ rows, cols = [], hide = [], only, ctx, sort, page = 25, caption, rawKeys }: Props) {
@@ -126,7 +127,7 @@ export function Table({ rows, cols = [], hide = [], only, ctx, sort, page = 25, 
                   const link = typeof v === 'string' && /^https?:\/\//.test(v);
                   return (
                     <td key={col.k} className={[x.right ? 'r' : '', 'tone' in x ? (x.tone ?? '') : '', x.text.length > 40 ? 'wide' : ''].join(' ')}>
-                      {link ? <a href={v} target="_blank" rel="noopener noreferrer">{v.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48)}</a> : x.text}
+                      {!rawKeys && SYMBOL_COLS.has(col.k) && isSymbol(v) ? <a href={stockHref(v)}>{x.text}</a> : link ? <a href={v} target="_blank" rel="noopener noreferrer">{v.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48)}</a> : x.text}
                     </td>
                   );
                 })}

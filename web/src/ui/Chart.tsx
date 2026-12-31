@@ -47,8 +47,17 @@ export function niceScale(lo: number, hi: number, count: number): { lo: number; 
 const day = (d: string) => Date.parse(d.length <= 10 ? d + 'T00:00:00Z' : d);
 const RANGES: [string, number][] = [['전체', 0], ['1년', 365], ['3개월', 92], ['1개월', 31]];
 
+export interface Mark {
+  d: string;
+  v: number;
+  up: boolean;
+  text: string;
+}
+
 interface Props {
   series: Series[];
+  /** Buys (pointing up) and sells (pointing down) placed on the price they were filled at. */
+  marks?: Mark[];
   height?: number;
   fmt?: (v: number) => string;
   axis?: (v: number) => string;
@@ -58,7 +67,7 @@ interface Props {
 }
 
 /** Line chart drawn on graph paper: every major square is one axis step. */
-export function Chart({ series, height = 300, fmt = (v) => String(v), axis, zero, fill, label = '추이 그래프' }: Props) {
+export function Chart({ series, marks = [], height = 300, fmt = (v) => String(v), axis, zero, fill, label = '추이 그래프' }: Props) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [range, setRange] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
@@ -71,11 +80,12 @@ export function Chart({ series, height = 300, fmt = (v) => String(v), axis, zero
     const from = range ? last - range * 864e5 : -Infinity;
     const cut = clean.map((s) => ({ ...s, points: s.points.filter((p) => day(p.d) >= from) }));
     const dates = [...new Set(cut.flatMap((s) => s.points.map((p) => p.d)))].sort();
-    const vals = cut.flatMap((s) => s.points.map((p) => p.v));
+    const dots = marks.filter((k) => day(k.d) >= from && Number.isFinite(k.v));
+    const vals = [...cut.flatMap((s) => s.points.map((p) => p.v)), ...dots.map((k) => k.v)];
     const all = new Set(clean.flatMap((s) => s.points.map((p) => p.d)));
     const span = all.size > 1 ? last - Math.min(...[...all].map(day)) : 0;
-    return { cut, dates, lo: Math.min(...vals), hi: Math.max(...vals), span: span / 864e5, maps: cut.map((s) => new Map(s.points.map((p) => [p.d, p.v]))) };
-  }, [series, range]);
+    return { cut, dates, dots, lo: Math.min(...vals), hi: Math.max(...vals), span: span / 864e5, maps: cut.map((s) => new Map(s.points.map((p) => [p.d, p.v]))) };
+  }, [series, marks, range]);
 
   if (!series.some((s) => s.points.length)) return <p className="empty">그릴 기록이 아직 없습니다.</p>;
 
@@ -171,6 +181,9 @@ export function Chart({ series, height = 300, fmt = (v) => String(v), axis, zero
                 </g>
               );
             })}
+            {data.dots.map((k, i) => (
+              <path key={i} className={k.up ? 'mark buy' : 'mark sell'} d={k.up ? 'M0 1L5 10H-5Z' : 'M0 -1L5 -10H-5Z'} transform={`translate(${x(k.d).toFixed(1)} ${y(k.v).toFixed(1)})`} />
+            ))}
             {hi !== null && (
               <>
                 <line x1={x(at)} x2={x(at)} y1={6} y2={6 + H} className="cursor" />
@@ -191,6 +204,11 @@ export function Chart({ series, height = 300, fmt = (v) => String(v), axis, zero
           );
         })}
       </figcaption>
+      {marks.length > 0 && (
+        <p className="mark-read" aria-live="off">
+          {data.dots.filter((k) => k.d === at).slice(0, 5).map((k, i) => <span key={i}>{k.text}</span>)}
+        </p>
+      )}
       {one && <p className="hint">기록이 하루치뿐이라 점 하나로 표시됩니다. 다음 세션부터 선이 이어집니다.</p>}
     </figure>
   );
@@ -212,14 +230,14 @@ export function Spark({ points, color = '#0a6b4f', height = 72, base }: { points
 }
 
 /** Horizontal bars around zero, for comparing a few percentages. */
-export function Bars({ items, fmt, max }: { items: { label: string; v: number | null | undefined; color?: string; note?: string }[]; fmt: (v: number) => string; max?: number }) {
+export function Bars({ items, fmt, max }: { items: { label: string; v: number | null | undefined; color?: string; note?: string; href?: string }[]; fmt: (v: number) => string; max?: number }) {
   const m = max ?? Math.max(1e-9, ...items.map((i) => Math.abs(i.v ?? 0)));
   const neg = items.some((i) => (i.v ?? 0) < 0);
   return (
     <div className="bars">
       {items.map((i) => (
         <div key={i.label} className="bar-row">
-          <span className="bar-label">{i.label}</span>
+          <span className="bar-label">{i.href ? <a href={i.href}>{i.label}</a> : i.label}</span>
           <span className={`bar-track ${neg ? 'mid' : ''}`}>
             {typeof i.v === 'number' && (
               <i style={{ width: `${(Math.abs(i.v) / m) * (neg ? 50 : 100)}%`, background: i.color ?? (i.v < 0 ? 'var(--down)' : 'var(--up)'), [neg && i.v < 0 ? 'right' : 'left']: neg ? '50%' : 0 }} />

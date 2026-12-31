@@ -4,87 +4,129 @@ import { holdReturn } from '../lib/bench';
 import { enumText, money, num, pct, tone, when } from '../lib/format';
 import { label } from '../lib/labels';
 import { href } from '../lib/router';
-import { MARKETS, Safe, Section, Status, WithFile } from '../ui/bits';
+import { Fold, MARKETS, Safe, Section, Status, WithFile } from '../ui/bits';
 import { Bars } from '../ui/Chart';
 import { Markdown } from '../ui/Markdown';
 import { mergeNews, NewsRow } from '../ui/News';
-import { useNames } from '../ui/names';
+import { stockHref, useNames, useStocks } from '../ui/names';
 import { pendingText, signed } from '../ui/AccountView';
 import { SEATS, SignalLanes } from '../ui/SignalLanes';
+import { StockBoard } from '../ui/StockBoard';
+import { Table } from '../ui/Table';
+import type { Stock } from '../lib/stocks';
 
 export function Home() {
   const meta = useFile('meta.json');
   const accounts = useFile('accounts.json');
   const signals = useFile('signals.json');
-  const live = useFile('live.json');
   const learning = useFile('learning.json');
-  // The league file is large and sits below the fold here, so it waits until the first screen is ready.
-  const league = useFile('league.json', accounts.status === 'ready' && signals.status === 'ready' && live.status === 'ready');
+  const { stocks, live, league, leagueReady } = useStocks(true);
   const names = useNames();
   const acc = accounts.data;
-  const plan = (m: string) => {
-    const team = acc?.team?.markets?.[m];
-    return pendingText((team?.initialized ? team : acc?.t5?.markets?.[m])?.pending, names);
-  };
-  const teamOpen = MARKETS.some(([m]) => acc?.team?.markets?.[m]?.initialized);
-  const [us, kr] = [plan('us'), plan('kr')];
-  const headline = !acc ? '오늘의 모의투자 계획' : us === kr ? `오늘은 미국과 한국 모두 ${us}` : `오늘 미국은 ${us}, 한국은 ${kr}`;
+  const companies = [...stocks.values()].filter((s) => !s.etf);
   const news = useMemo(() => mergeNews(live.data), [live.data]);
-  const top = news.filter((x) => x.importance >= 3).slice(0, 6);
+  const own = news.filter((x) => x.stocks.some((c) => !stocks.get(c)?.etf));
+  const top = news.filter((x) => x.importance >= 3 && !own.includes(x)).slice(0, 6);
   const brief = learning.data?.research?.other_files?.['research/brief_section.md'];
+  const plan = (m: string) => pendingText((acc?.team?.markets?.[m]?.initialized ? acc.team : acc?.t5)?.markets?.[m]?.pending, names);
 
   return (
     <>
       <header className="page-head home">
-        <h1>{headline}</h1>
-        <p>
-          {teamOpen ? '팀 계좌의 다음 세션 계획입니다.' : 'T5 기준 계좌의 다음 세션 계획입니다. 팀 계좌는 아직 개설 전입니다.'}{' '}
-          {meta.data?.generated_at_display && `자료 생성 ${meta.data.generated_at_display}.`}
-        </p>
+        <h1>{headline(companies)}</h1>
+        <p>{subline(companies, leagueReady)}</p>
       </header>
 
-      <Safe data={live.data?.mockinvest}>
-        <MarketStrip live={live.data} />
-      </Safe>
+      {MARKETS.map(([m, t]) => {
+        const list = companies.filter((s) => s.market === m);
+        return (
+          <section key={m} className="board-wrap">
+            <div className="board-head">
+              <h2>{t} 기업 {list.length}곳</h2>
+              <p>
+                {m === 'us' ? <>S&P 500 ETF(SPY) <Quote q={live.data?.effective_quotes?.SPY} /></> : Object.entries(obj(live.data?.mockinvest?.indices)).map(([k, v]: [string, J]) => <span key={k}>{k} {num(v?.last)} <b className={tone(v?.change_pct)}>{pct(v?.change_pct, true)}</b></span>)}
+                {m === 'us' && live.data?.mockinvest?.usdkrw && <span>원/달러 {num(live.data.mockinvest.usdkrw)}원</span>}
+                <a href={href(['stocks'], { m })}>표로 보기</a>
+              </p>
+            </div>
+            {live.status === 'error' && m === 'us' ? <WithFile file="live.json" s={live}>{() => null}</WithFile> : null}
+            <Safe data={list}><StockBoard list={list} /></Safe>
+          </section>
+        );
+      })}
 
-      <div className="home-top">
-        <Section title="오늘의 행동" aside={<a href={href(['signals'])}>신호 자세히</a>}>
-          <WithFile file="accounts.json" s={accounts}>
-            {(a) => <Today acc={a} signals={signals.data} league={league.data} />}
-          </WithFile>
-        </Section>
-        <Section title="전략 여섯 개가 고른 종목" aside={<a href={href(['signals'])}>세션별로 보기</a>}>
-          <WithFile file="signals.json" s={signals}>
-            {(s) =>
-              MARKETS.map(([m, t]) => (
-                <div key={m} className="lane-block">
-                  <h3>
-                    {t} <small>기준일 {s?.markets?.[m]?.as_of ?? '-'}</small>
-                  </h3>
-                  <SignalLanes market={s?.markets?.[m]} lane={16} />
-                </div>
-              ))
-            }
-          </WithFile>
-        </Section>
-      </div>
+      <Section title="페르소나가 주문하거나 보유한 기업" aside={<a href={href(['league'])}>리그 자세히</a>}>
+        <WithFile file="league.json" s={league}>{() => <Wanted companies={companies} />}</WithFile>
+      </Section>
 
-      <Section title="팀, T5, 보유유지, 현금 비교" aside={<a href={href(['accounts'])}>계좌 자세히</a>}>
-        <WithFile file="accounts.json" s={accounts}>
-          {(a) => <Compare acc={a} meta={meta.data} live={live.data} league={league.data} />}
-        </WithFile>
+      <Section title="가장 크게 움직인 기업" aside={<a href={href(['live'], { tab: 'quotes' })}>시세 전체</a>}>
+        <WithFile file="live.json" s={live}>{() => <Movers companies={companies} />}</WithFile>
+      </Section>
+
+      <Section title="최근 기업 거래" aside={<a href={href(['stocks'])}>기업별로 보기</a>}>
+        <WithFile file="league.json" s={league}>{() => <Recent companies={companies} />}</WithFile>
       </Section>
 
       <div className="home-news">
-        <Section title="가장 큰 뉴스" aside={<a href={href(['live'])}>뉴스 {news.length}건 모두</a>}>
+        <Section title="기업 뉴스" aside={<a href={href(['live'])}>뉴스 {news.length}건 모두</a>}>
           <WithFile file="live.json" s={live}>
-            {() => (top.length ? <ul className="news-list">{top.map((x) => <NewsRow key={x.id} x={x} />)}</ul> : <p className="empty">중요도가 아주 큰 뉴스가 오늘은 없습니다.</p>)}
+            {() => (own.length ? <ul className="news-list">{own.slice(0, 9).map((x) => <NewsRow key={x.from + x.id} x={x} />)}</ul> : <p className="empty">기업 50곳을 다룬 뉴스가 아직 없습니다.</p>)}
           </WithFile>
         </Section>
-        <Section title="오늘의 리서치" aside={<a href={href(['learning'], { tab: 'inbox' })}>받은편지함</a>}>
-          <WithFile file="learning.json" s={learning}>
-            {() => (brief?.markdown ? <Markdown text={String(brief.markdown).replace(/^\s*## .*\n/, '')} /> : <p className="empty">오늘 정리된 리서치가 아직 없습니다.</p>)}
-          </WithFile>
+        <div>
+          <Section title="기업 공시" aside={<a href={href(['live'], { tab: 'disclosures' })}>공시 전체</a>}>
+            <WithFile file="live.json" s={live}>
+              {(d) => {
+                const list = arr(d.mockinvest?.disclosures);
+                return list.length ? (
+                  <ul className="news-list">
+                    {list.slice(0, 5).map((x: J, i: number) => (
+                      <li key={i} className="news">
+                        <h3><a href={stockHref(x?.symbol ?? '')}>{names(x?.symbol)}</a> {x?.text}</h3>
+                        <p className="news-meta"><span>{when(x?.time)}</span><span>{x?.kind}</span>{!!x?.big && <span className="strong">중요</span>}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="empty">최근 공시가 없습니다.</p>;
+              }}
+            </WithFile>
+          </Section>
+          <Section title="시장 큰 뉴스">
+            <WithFile file="live.json" s={live}>
+              {() => (top.length ? <ul className="news-list">{top.map((x) => <NewsRow key={x.from + x.id} x={x} />)}</ul> : <p className="empty">중요도가 아주 큰 뉴스가 오늘은 없습니다.</p>)}
+            </WithFile>
+          </Section>
+        </div>
+      </div>
+
+      <Section title="오늘의 리서치" aside={<a href={href(['learning'], { tab: 'inbox' })}>받은편지함</a>}>
+        <WithFile file="learning.json" s={learning}>
+          {() => (brief?.markdown ? <Markdown text={String(brief.markdown).replace(/^\s*## .*\n/, '')} /> : <p className="empty">오늘 정리된 리서치가 아직 없습니다.</p>)}
+        </WithFile>
+      </Section>
+
+      <div className="second">
+        <Section title="기준 계좌와 ETF 전략" aside={<a href={href(['accounts'])}>계좌 자세히</a>}>
+          <p className="lede">
+            {acc ? `T5 기준 계좌의 다음 계획은 미국 ${plan('us')}, 한국 ${plan('kr')}입니다. ` : ''}T1부터 T6까지의 전략과 비교 기준은 ETF로 움직입니다.
+          </p>
+          <WithFile file="accounts.json" s={accounts}>{(a) => <Compare acc={a} meta={meta.data} live={live.data} league={league.data} />}</WithFile>
+          <Fold title="오늘 누가 무엇을 하는지 전체 표">
+            <Today acc={acc} signals={signals.data} league={league.data} />
+          </Fold>
+          <Fold title="전략 여섯 개가 세션마다 고른 ETF">
+            <div className="split">
+              {MARKETS.map(([m, t]) => (
+                <div key={m}>
+                  <h3>{t} <small>기준일 {signals.data?.markets?.[m]?.as_of ?? '-'}</small></h3>
+                  <SignalLanes market={signals.data?.markets?.[m]} lane={16} />
+                </div>
+              ))}
+            </div>
+          </Fold>
+          <Fold title="ETF 시세">
+            <ul className="links wide">{[...stocks.values()].filter((s) => s.etf).map((s) => <li key={s.code}><a href={stockHref(s.code)}>{s.name}</a> {money(s.last, s.cur)} <span className={tone(s.change)}>{pct(s.change, true)}</span></li>)}</ul>
+          </Fold>
         </Section>
       </div>
 
@@ -97,27 +139,98 @@ export function Home() {
   );
 }
 
-function MarketStrip({ live }: { live: J }) {
-  const items: [string, string, J][] = [];
-  for (const [k, v] of Object.entries(obj(live?.mockinvest?.indices)) as [string, J][]) items.push([k, num(v?.last), v?.change_pct]);
-  const fx = live?.mockinvest?.usdkrw ?? live?.toss?.usdkrw?.rate;
-  if (fx) items.push(['원/달러', `${num(fx)}원`, null]);
-  for (const s of ['SPY', 'QQQ', '069500', 'GLD']) {
-    const q = live?.effective_quotes?.[s];
-    if (q) items.push([q.name ?? s, money(q.last, q.currency), q.change_pct]);
-  }
-  if (!items.length) return <div className="strip" />;
+const Quote = ({ q }: { q: J }) => <span>{money(q?.last, q?.currency)} <b className={tone(q?.change_pct)}>{pct(q?.change_pct, true)}</b></span>;
+const ids = (xs: { id: string }[]) => [...new Set(xs.map((x) => x.id))];
+const buyers = (s: Stock) => ids(s.plans.filter((p) => p.buy)).length;
+const mostWanted = (list: Stock[]) => [...list].sort((a, b) => buyers(b) - buyers(a)).filter((s) => buyers(s) > 0)[0] as Stock | undefined;
+
+function headline(list: Stock[]): string {
+  const a = mostWanted(list);
+  if (a) return `${a.name}에 페르소나 ${buyers(a)}명이 매수 대기`;
+  const h = [...list].sort((x, y) => y.holds.length - x.holds.length)[0];
+  if (h?.holds.length) return `${h.name} 보유 중인 페르소나 ${ids(h.holds).length}명`;
+  return '페르소나가 지켜보는 기업 50곳';
+}
+
+function subline(list: Stock[], ready: boolean): string {
+  if (!ready) return '미국 대형주 30곳과 한국 대형주 20곳의 가격입니다. 페르소나 주문은 불러오는 중입니다.';
+  const a = mostWanted(list);
+  const other = a && mostWanted(list.filter((s) => s.market !== a.market));
+  const wanted = list.filter((s) => buyers(s)).length;
+  const held = list.filter((s) => s.holds.length).length;
+  return [
+    other && `${other.market === 'us' ? '미국' : '한국'}에서는 ${other.name}에 ${buyers(other)}명이 몰렸습니다.`,
+    wanted ? `기업 ${wanted}곳에 가상 매수 주문이 있고, 다음 세션 시가에 체결됩니다.` : '지금은 대기 중인 매수 주문이 없습니다.',
+    held > 0 && `보유 중인 기업은 ${held}곳입니다.`,
+  ].filter(Boolean).join(' ');
+}
+
+function Wanted({ companies }: { companies: Stock[] }) {
+  const weight = (s: Stock) => ids([...s.plans, ...s.holds]).length;
   return (
-    <dl className="strip">
-      {items.map(([k, v, c]) => (
-        <div key={k}>
-          <dt>{k}</dt>
-          <dd>
-            {v} {c !== null && c !== undefined && <span className={tone(c)}>{pct(c, true)}</span>}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="split">
+      {MARKETS.map(([m, t]) => {
+        const list = companies.filter((s) => s.market === m && weight(s)).sort((a, b) => weight(b) - weight(a) || Math.max(...b.plans.map((p) => p.score ?? 0), 0) - Math.max(...a.plans.map((p) => p.score ?? 0), 0));
+        const person = (x: { id: string; who: string }) => <a href={href(['league', x.id], { m })}>{x.who.replace(/\s*\(.*\)$/, '')}</a>;
+        return (
+          <div key={m}>
+            <h3>{t} {list.length}곳</h3>
+            {list.length ? (
+              <table className="wanted">
+                <thead><tr><th>기업</th><th>누가</th><th className="r">등락률</th></tr></thead>
+                <tbody>
+                  {list.map((s) => (
+                    <tr key={s.code}>
+                      <th><a href={stockHref(s.code)}>{s.name}</a></th>
+                      <td>
+                        {s.holds.map((h, i) => <span key={'h' + i}>{person(h)} 보유 {pct(h.pos?.weight_pct, false, 0)}</span>)}
+                        {s.plans.map((p, i) => <span key={i}>{person(p)} {p.weight !== null ? `비중 ${pct(p.weight * 100, false, 0)}` : enumText(p.type)}</span>)}
+                      </td>
+                      <td className={`r ${tone(s.change) ?? ''}`}>{pct(s.change, true)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : <p className="empty">주문이나 보유가 있는 기업이 없습니다.</p>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Movers({ companies }: { companies: Stock[] }) {
+  return (
+    <div className="split">
+      {MARKETS.map(([m, t]) => {
+        const list = companies.filter((s) => s.market === m && s.change !== null).sort((a, b) => b.change! - a.change!);
+        const pick = list.length > 10 ? [...list.slice(0, 5), ...list.slice(-5)] : list;
+        const stamp = list.map((s) => s.asOf ?? '').sort().at(-1);
+        return (
+          <div key={m}>
+            <h3>{t} <small>{when(stamp)} 기준</small></h3>
+            <Bars fmt={signed} items={pick.map((s) => ({ label: s.name, v: s.change, href: stockHref(s.code) }))} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Recent({ companies }: { companies: Stock[] }) {
+  const flat = (k: 'live' | 'tests') => companies.flatMap((s) => s[k].map((f) => ({ persona: f.id, who: f.who, market: s.market, currency: s.cur, ...f.row })));
+  const live = flat('live');
+  const tests = flat('tests').sort((a: J, b: J) => String(b.exit_date).localeCompare(String(a.exit_date)));
+  const who = { k: 'persona', label: '페르소나', get: (r: J) => r.who, render: (r: J) => <a href={href(['league', r.persona], { m: r.market })}>{r.who}</a> };
+  return (
+    <>
+      {live.length ? (
+        <Table only rows={live} cols={['symbol', who, 'date', 'side', 'price', 'shares', 'net_pnl', 'reason']} sort={['date', -1]} page={10} caption="실시간 체결" />
+      ) : (
+        <p className="lede">실시간 모의계좌는 첫 체결 전입니다. 아래는 같은 페르소나가 과거 자료로 돌린 홀드아웃 백테스트에서 마지막으로 끝낸 기업 거래입니다.</p>
+      )}
+      {!live.length && <Table only rows={tests.slice(0, 10)} cols={['symbol', who, 'entry_date', 'entry_price', 'exit_date', 'exit_price', 'net_pnl', 'net_return_on_cost', 'exit_reason']} caption="백테스트 거래" />}
+    </>
   );
 }
 

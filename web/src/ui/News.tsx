@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { arr, type J } from '../lib/data';
 import { enumText, when } from '../lib/format';
 import { plain } from '../lib/parse';
+import { koName, mentions } from '../lib/stocks';
+import { stockHref } from './names';
 import { Seg } from './bits';
 import { Rest } from './Value';
 
@@ -16,6 +18,8 @@ export interface NewsItem {
   tags: string[];
   category?: string;
   from: string;
+  /** Codes of the companies this item is about. */
+  stocks: string[];
   raw: J;
 }
 
@@ -26,7 +30,7 @@ export function mergeNews(live: J): NewsItem[] {
   for (const a of [...arr(live?.mockinvest?.hot_news), ...arr(live?.mockinvest?.news)]) {
     const k = key(a?.title);
     if (!a || m.has(k)) continue;
-    m.set(k, { id: String(a.id ?? k), title: String(a.title ?? '제목 없음'), time: String(a.time ?? ''), url: a.url, text: a.summary, importance: Number(a.importance ?? 0), importanceLabel: a.importance_label, tags: arr(a.related).map(String), category: a.category, from: '모의투자 사이트', raw: a });
+    m.set(k, { id: String(a.id ?? k), title: String(a.title ?? '제목 없음'), time: String(a.time ?? ''), url: a.url, text: a.summary, importance: Number(a.importance ?? 0), importanceLabel: a.importance_label, tags: arr(a.related).map(String), category: a.category, from: '모의투자 사이트', stocks: [], raw: a });
   }
   for (const a of arr(live?.newsboy?.articles)) {
     if (!a) continue;
@@ -39,8 +43,9 @@ export function mergeNews(live: J): NewsItem[] {
       if (!old.text) old.text = a.snippet;
       continue;
     }
-    m.set(k, { id: String(a.content_id ?? k), title: String(a.title ?? '제목 없음'), time: String(a.published_at ?? ''), text: a.snippet, importance: 0, tags: arr(a.tags).map(String), from: '뉴스보이', raw: a });
+    m.set(k, { id: String(a.content_id ?? k), title: String(a.title ?? '제목 없음'), time: String(a.published_at ?? ''), text: a.snippet, importance: 0, tags: arr(a.tags).map(String), from: '뉴스보이', stocks: [], raw: a });
   }
+  for (const x of m.values()) x.stocks = mentions(x);
   return [...m.values()].sort((a, b) => b.time.slice(0, 16).localeCompare(a.time.slice(0, 16)));
 }
 
@@ -65,6 +70,7 @@ export function NewsRow({ x, full, onTag }: { x: NewsItem; full?: boolean; onTag
         {x.importanceLabel && <span className={x.importance >= 3 ? 'strong' : ''}>중요도 {x.importanceLabel}</span>}
         {x.category && <span>{enumText(x.category)}</span>}
         <span>{x.from}</span>
+        {x.stocks.map((c) => <a key={c} href={stockHref(c)}>{koName(c)}</a>)}
         {full &&
           x.tags.map((t) => (
             <button key={t} className="link" onClick={() => onTag?.(t)}>
@@ -82,6 +88,7 @@ export function NewsBrowser({ live }: { live: J }) {
   const [imp, setImp] = useState('0');
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
+  const [own, setOwn] = useState('0');
   const [n, setN] = useState(30);
   const cats = [...new Set(all.map((x) => x.category ?? ''))].filter(Boolean);
   const t = q.trim().toLowerCase();
@@ -89,11 +96,13 @@ export function NewsBrowser({ live }: { live: J }) {
     (x) =>
       (imp === '0' || (imp === 'x' ? x.importance === 0 : x.importance >= Number(imp))) &&
       (!cat || x.category === cat) &&
+      (own === '0' || x.stocks.length > 0) &&
       (!t || `${x.title} ${x.text ?? ''} ${x.tags.map((g) => `${g} ${enumText(g)}`).join(' ')}`.toLowerCase().includes(t)),
   );
   return (
     <>
       <div className="tools">
+        <Seg label="대상" value={own} onChange={setOwn} options={[['0', '모든 뉴스'], ['1', '기업 50곳 뉴스']]} />
         <Seg label="중요도" value={imp} onChange={setImp} options={[['0', '전체'], ['3', '아주 큼'], ['2', '큼 이상'], ['x', '중요도 없음']]} />
         <label>
           분류{' '}

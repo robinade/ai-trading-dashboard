@@ -5,7 +5,8 @@ import { plain } from '../lib/parse';
 import { useParam } from '../lib/router';
 import { indexFile, pageFor, query, rawHref, type Entry } from '../lib/search';
 import { Empty, PageHead } from '../ui/bits';
-import { useCodes } from '../ui/names';
+import { koName } from '../lib/stocks';
+import { stockHref, useCodes } from '../ui/names';
 
 const built = new Map<string, { data: unknown; entries: Entry[] }>();
 
@@ -54,6 +55,7 @@ export function Search() {
       .sort((a, b) => (b.hits[0].weight - a.hits[0].weight) || a.hits.length - b.hits.length);
   }, [dq, ready.join(), codes]);
   const total = groups.reduce((a, g) => a + g.hits.length, 0);
+  const companies = dq.trim() ? [...new Set(dq.trim().split(/\s+/).flatMap((t) => [t.toUpperCase(), ...codes(t.toLowerCase()).map((c) => c.toUpperCase())]))].filter((c) => koName(c)) : [];
   const terms = dq.toLowerCase().split(/\s+/).filter(Boolean).flatMap((t) => [t, ...codes(t)]);
 
   return (
@@ -67,6 +69,12 @@ export function Search() {
         {waiting.length > 0 && `아직 불러오는 중: ${waiting.map(label).join(', ')}. `}
         {failed.length > 0 && `불러오지 못함: ${failed.join(', ')}.`}
       </p>
+      {companies.length > 0 && (
+        <section className="section">
+          <div className="section-head"><h2>종목 화면</h2></div>
+          <ul className="links">{companies.map((c) => <li key={c}><a href={stockHref(c)}>{koName(c)}</a> <small>{c}</small></li>)}</ul>
+        </section>
+      )}
       {groups.length > 1 && (
         <div className="tools">
           <label>
@@ -78,7 +86,7 @@ export function Search() {
           </label>
         </div>
       )}
-      {q && !groups.length && !waiting.length && <Empty>찾는 내용이 없습니다. 더 짧은 단어로 찾아 보세요.</Empty>}
+      {q && !groups.length && !companies.length && !waiting.length && <Empty>찾는 내용이 없습니다. 더 짧은 단어로 찾아 보세요.</Empty>}
       {groups.filter((g) => !only || g.f === only || !groups.some((x) => x.f === only)).map((g) => {
         const n = more[g.f] ?? (only ? 40 : 6);
         const data = peek(g.f).data;

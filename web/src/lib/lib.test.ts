@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cell, money, pct } from './format';
 import { baselineLines, dsr, lessonLines, luckSharpe, mdSections, mdTables } from './parse';
 import { at, decodeAt, encodeAt, indexFile, query } from './search';
+import { buildStocks, codeOf, knownCodes, mentions, pricePoints, stockRecords } from './stocks';
 import { niceScale } from '../ui/Chart';
 
 describe('format', () => {
@@ -64,4 +65,34 @@ it('axis scale covers the data', () => {
     expect(s.hi).toBeGreaterThanOrEqual(hi - 1e-9);
     expect(s.hi).toBeGreaterThan(s.lo);
   }
+});
+
+describe('companies', () => {
+  const item = (title: string, tags: string[] = []) => mentions({ title, tags });
+  it('covers 30 US and 20 Korean companies, Samsung first among the Korean ones', () => {
+    expect(knownCodes.filter((c) => !/^\d/.test(c))).toHaveLength(30);
+    expect(knownCodes.filter((c) => /^\d/.test(c))).toHaveLength(20);
+    expect(knownCodes.find((c) => /^\d/.test(c))).toBe('005930');
+  });
+  it('writes every spelling of a code the same way', () => {
+    expect(['005930.KS', 'BRK.B', 'BRK-B', 'V', null].map(codeOf)).toEqual(['005930', 'BRK-B', 'BRK-B', 'V', '']);
+  });
+  it('finds companies by ticker and by name without matching look-alikes', () => {
+    expect(item('반도체 수출 증가', ['000660'])).toEqual(['000660']);
+    expect(item('삼성전자와 SK하이닉스 실적')).toEqual(['005930', '000660']);
+    expect(item('카카오뱅크, 메타버스, 기아 타이거즈, 비자 발급, LG에너지솔루션, 현대차증권')).toEqual([]);
+    expect(item('메타, 엔비디아 칩 구매')).toEqual(['NVDA', 'META']);
+  });
+  it('collects orders, holdings and trades, and accepts stocks.json as a list or a map', () => {
+    const league = { personas: [{ id: 'a', name_kr: '가', markets: { kr: { account: { positions: [{ symbol: '005930.KS' }], pending: [{ type: 'BUY', symbol: '000660.KS', score: 1 }, { type: 'REBALANCE', target_weights: { '005930.KS': 0.1, '068270.KS': 0.2 } }] }, backtest: { runs: { holdout: { baseline: { ledger: [{ symbol: '005930.KS', entry_date: '2026-01-02', entry_price: 10, exit_date: '2026-01-05', exit_price: 12 }] } } } } } } }] };
+    const m = buildStocks({ toss: { quotes: { '069500': { name: 'KODEX 200', group: 'kr_etf' } } } }, league, { stocks: [{ symbol: '005930.KS', note: 'x' }] });
+    expect(m.get('069500')!.etf).toBe(true);
+    expect(m.get('000660')!.plans[0].buy).toBe(true);
+    expect(m.get('005930')!.plans[0].buy).toBe(false);
+    expect(m.get('068270')!.plans[0].buy).toBe(true);
+    expect(m.get('005930')!.extra.note).toBe('x');
+    expect(pricePoints(m.get('005930')!, [{ timestamp: '2026-01-05T00:00', close: 11 }])).toEqual([{ d: '2026-01-02', v: 10 }, { d: '2026-01-05', v: 11 }]);
+    expect(stockRecords({ markets: { us: { AAPL: { last: 1 } } } }).get('AAPL')).toEqual({ last: 1 });
+    for (const bad of [null, {}, [], 'x', { stocks: 3 }]) expect(buildStocks(bad, bad, bad).size).toBe(50);
+  });
 });

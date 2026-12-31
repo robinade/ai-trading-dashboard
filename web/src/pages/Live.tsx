@@ -3,10 +3,11 @@ import { cell, enumText, money, num, pct, tone, when } from '../lib/format';
 import { label } from '../lib/labels';
 import { useParam } from '../lib/router';
 import { Empty, Fold, PageHead, Section, Stats, Status, Tabs, WithFile } from '../ui/bits';
+import { Candles } from '../ui/Candles';
 import { Bars } from '../ui/Chart';
 import { Doc } from '../ui/Markdown';
 import { NewsBrowser } from '../ui/News';
-import { useNames } from '../ui/names';
+import { stockHref, useNames } from '../ui/names';
 import { Table } from '../ui/Table';
 import { Rest, Value } from '../ui/Value';
 
@@ -84,25 +85,6 @@ export function Sources({ sources }: { sources: J }) {
   );
 }
 
-function Candles({ c, cur }: { c: J[]; cur: string }) {
-  const rows = [...arr(c)].filter((x) => ['open', 'high', 'low', 'close'].every((k) => typeof x?.[k] === 'number')).sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
-  if (!rows.length) return <>-</>;
-  const lo = Math.min(...rows.map((r) => r.low));
-  const hi = Math.max(...rows.map((r) => r.high));
-  const y = (v: number) => 34 - ((v - lo) / (hi - lo || 1)) * 32;
-  return (
-    <svg className="candles" width={rows.length * 13} height={36} role="img" aria-label={`일봉 ${rows.length}개`}>
-      {rows.map((r, i) => (
-        <g key={i} className={r.close >= r.open ? 'up' : 'down'}>
-          <title>{`${String(r.timestamp).slice(0, 10)} 시가 ${money(r.open, cur)} 고가 ${money(r.high, cur)} 저가 ${money(r.low, cur)} 종가 ${money(r.close, cur)}`}</title>
-          <line x1={i * 13 + 6} x2={i * 13 + 6} y1={y(r.high)} y2={y(r.low)} />
-          <rect x={i * 13 + 2} width={8} y={Math.min(y(r.open), y(r.close))} height={Math.max(1.5, Math.abs(y(r.open) - y(r.close)))} />
-        </g>
-      ))}
-    </svg>
-  );
-}
-
 function Quotes({ d }: { d: J }) {
   const names = useNames();
   const toss = obj(d.toss?.quotes);
@@ -111,7 +93,8 @@ function Quotes({ d }: { d: J }) {
   const eff = obj(d.effective_quotes);
   const keys = [...new Set([...Object.keys(eff), ...Object.keys(toss), ...Object.keys(site)])];
   const rows: J[] = keys.map((k) => ({ ...obj(toss[k]), ...Object.fromEntries(Object.entries(obj(eff[k])).filter(([, v]) => v !== null)), symbol: k, group: toss[k]?.group ?? null, site: site[norm(k)]?.last ?? null, site_prev: site[norm(k)]?.prev_daily_close ?? null }));
-  const groups = [...new Set(rows.map((r) => r.group))];
+  // Companies first, funds after them.
+  const groups = [...new Set(rows.map((r) => r.group))].sort((a, b) => Number(/etf/.test(String(a))) - Number(/etf/.test(String(b))));
   const t = obj(d.toss);
   return (
     <>
@@ -127,7 +110,7 @@ function Quotes({ d }: { d: J }) {
               page={40}
               hide={['name', 'group', 'market', 'currency']}
               cols={[
-                { k: 'symbol', render: (r) => names(r.symbol) },
+                { k: 'symbol', render: (r) => <a href={stockHref(r.symbol)}>{names(r.symbol)}</a> },
                 'last',
                 'change_pct',
                 'change',
