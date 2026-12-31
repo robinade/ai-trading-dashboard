@@ -29,6 +29,9 @@
 | team.json | 봇, 운영 규칙, 스킬 |
 | docs.json | 문서 전문 |
 | extras.json | 추가 데이터 |
+| stocks.json | 개별 종목 전체(미국 S&P 500+나스닥100 518개, 한국 KOSPI 200+KOSDAQ 150 350개) 최신 현황 |
+| stocks_history.json | 신호가 났거나 페르소나가 보유·거래했거나 상승·하락 상위인 개별 종목의 최근 120세션 일봉 |
+| analysts.json | 멀티 애널리스트 앙상블(기술·펀더멘털·밸류에이션·페르소나·뉴스)의 미국·한국 상위 후보, 커버리지, 수습 티어 한도, 회의 브리핑 |
 
 ## 공통 형식
 
@@ -173,6 +176,14 @@ Document에 다음 두 필드가 추가됩니다.
   - \`history.backtest.qualification\`, \`history.backtest.holdout\`: 과거 백테스트 신호 \`[{signal_date, pick}]\`. 홀드아웃에 진출하지 못한 전략은 빈 배열입니다.
 - \`markets.M.saved_latest_snapshot\`: \`signals_log/M_latest.json\` 원본. 다른 기록보다 오래됐을 수 있습니다. \`market\`, \`signal_date\`, \`source\`, \`generated_at_kst\`, \`note\`, \`signals.T1..T6\`(\`strategy\`, \`pick\`, \`score\`, \`eligible\`: 후보 종목 → 점수).
 - 최신 화면에는 \`strategies.Tx.latest\`를 사용하세요.
+- \`markets.M.universe\`: \`etf\` (기존 ETF 신호).
+- \`markets.M.strategies.Tx.latest.universe\`: \`etf\`. \`pick_kind\`: 선택 종목이 ETF면 \`etf\`, 개별 종목이면 \`stock\`, \`CASH\`면 \`null\`. \`pick_name_kr\`: 한국어 종목명(\`CASH\`는 \`현금\`).
+- \`stock_universes\` (2026-12-31 추가): 개별 종목 유니버스 신호.
+  - \`policy\`: \`stocks/stock_policy.json\`. 시장별 \`adopted\`(정식 편입 규칙 → 유니버스), \`experimental\`(실험 제안만 허용), \`reason\`, \`t5_baseline_account\`.
+  - \`universe_definition\`: 유니버스 이름 설명.
+  - \`markets.M.broad\`, \`markets.M.broad_combined\`: \`universe\`(\`broad\` = 현재 지수 편입 개별 종목 전체: 미국 S&P 500+나스닥100, 한국 KOSPI 200+KOSDAQ 150, 유동성 필터 적용; \`broad_combined\` = 시장별 ETF 8개 + broad), \`symbol_count\`, \`symbols\`, \`symbol_names_kr\`(종목 → 한국어 이름, 미국은 한국어 이름이 없으면 영문 회사명), \`as_of\`(신호일), \`source\`.
+    - \`strategies.T1..T6.latest\`: \`date\`, \`recorded_at\`, \`pick\`, \`pick_name_kr\`, \`pick_kind\`, \`score\`, \`eligible_count\`(조건 충족 종목 수), \`team_proposal_status\`(\`adopted\` / \`experimental\` / \`not_allowed\`), \`top_candidates\`(최대 5개: \`rank\`, \`symbol\`, \`name_kr\`, \`kind\`, \`sector\`, \`score\`, \`close\`, \`day_change_pct\`, \`ret_3d_pct\`, \`ret_10d_pct\`, \`ret_20d_pct\`, \`benchmark_ret_20d_pct\`, \`close_vs_sma20_pct\`, \`close_vs_sma200_pct\`, \`sma50_vs_sma200_pct\`, \`prior_20d_high\`, \`prior_10d_low\`), \`universe\`, \`source\`.
+    - \`strategies.T1..T6.history\`: \`signals_log/M_stocks.csv\` 기록. \`generated_at_kst\`, \`signal_date\`, \`universe\`, \`seat\`, \`pick\`, \`score\`, \`top3\`.
 
 ## decisions.json
 - \`columns\`: 결정 CSV의 원본 열.
@@ -273,6 +284,41 @@ Document에 다음 두 필드가 추가됩니다.
       - \`scenarios.baseline/stressed\`: \`equity_curve\`, \`daily\`, \`ledger\`.
     - 이 전략의 백테스트 신호는 \`signals.json\`의 \`markets.M.strategies.Tx.history.backtest\`에 있습니다.
   - \`data_meta\`: DataMeta.
+  - \`universe\`: \`etf\`. \`strategies.Tx.universe\`: \`etf\`.
+- \`markets_universe\`: 시장 → \`etf\` (기존 \`markets\`는 ETF 유니버스).
+- \`stock_universes\` (2026-12-31 추가): 개별 종목·혼합 유니버스 백테스트.
+  - \`description\`, \`survivorship_note\`(생존 편향 설명: 현재 지수 편입 종목이라 과거 편출 종목이 없음), \`liquidity_filter\`(\`window_sessions\`=20, \`min_avg_traded_value\` 미국 2천만 달러 / 한국 30억 원, \`rule\`), \`champion\`(시장 → \`seat\`, \`universe\`, \`holdout_profit_pct\`), \`policy\`.
+  - \`data_notes\`: \`M/universe\` → \`sessions\`, \`first_session\`, \`last_session\`, \`dropped_dates\`, \`qualification_trading\`, \`holdout_trading\`, \`notes\`, \`survivorship_note\`.
+  - \`markets.M.broad\`, \`markets.M.broad_combined\`: \`market\`, \`universe\`, \`currency\`, \`symbols\`, \`symbol_names_kr\`, \`coverage\`(종목별 데이터 범위), \`qualification\`, \`qualification_decisions\`, \`holdout\`(요약), \`strategies.T1..T6\`.
+    - \`strategies.Tx\`: \`id\`, \`name\`, \`universe\`, \`final_status\`, \`reached_holdout\`, \`survived_both\`(예선+미공개 모두 생존), \`luck_bar\`(\`n_trials\`, \`dsr\`, \`passes_luck_bar\`, \`beats_champion\`, \`promote\` 등), \`windows\`.
+    - \`windows.qualification\`, \`windows.holdout\`: \`result\`(Result), \`checks\`, \`scenarios.baseline/stressed\`(\`equity_curve\`, \`ledger\`; 용량 때문에 \`daily\`는 넣지 않음), \`diagnostic_only\`.
+    - 개별 종목 유니버스의 \`equity_curve\`는 열 형식입니다: \`format=columns, dates, equity\` (센트 단위 반올림). \`ledger\`도 열 형식입니다: \`format=columns, columns, rows\`.
+    - \`windows.holdout_diagnostic\`: 예선에서 탈락한 전략의 미공개 구간 참고 수치. 판정에는 쓰지 않음. \`diagnostic_only\` = true.
+    - \`ledger\` 행에는 \`kind\`(\`etf\`/\`stock\`)와 \`name_kr\`가 추가됩니다.
+  - \`league50_side_comparison\`: 처음 시험한 리그 목록(미국 30, 한국 20) 결과 비교용. \`description\`, \`survivorship_note\`, \`champion\`, \`markets.M.stock\` / \`.combined\`(\`universe\`, \`symbol_count\`, \`qualification_survivors\`, \`holdout_survivors\`, \`seats\`: 전략별 예선·미공개 수치, 생존 여부, \`luck_bar\`). 곡선·원장은 용량 때문에 넣지 않음.
+
+## stocks.json
+개별 종목 전체(미국 S&P 500+나스닥100 518개, 한국 KOSPI 200+KOSDAQ 150 350개)의 최신 현황. 종목별 최근 값만 담고, 일봉 이력은 \`stocks_history.json\`에 일부 종목만 담습니다. 가상 모의투자 연구용.
+- \`generated_from\`: \`toss_quotes\`, \`mockinvest_feed\`, \`newsboy\` 각 원천의 수집 시각.
+- \`policy\`: \`stocks/stock_policy.json\`. \`survivorship_note\`. \`history_file\`: \`stocks_history.json\`. \`universe_files\`: 시장별 구성 종목 파일 경로.
+- \`markets.M\`: \`market\`, \`universe\`(\`broad\`), \`count\`, \`signal_date\`, \`stocks\` 배열.
+- \`stocks[]\`:
+  - \`symbol\`, \`market\`, \`universe\`(\`broad\`), \`name_kr\`(한국어 이름, 미국은 없으면 영문 회사명), \`name\`(영문 이름), \`indices\`(편입 지수), \`sector\`, \`industry\`, \`currency\`.
+  - \`history_coverage\`: \`full\` / \`late_listing\` / \`insufficient_history\`.
+  - \`liquidity\`: \`avg_traded_value_20d\`(최근 20세션 평균 종가×거래량), \`threshold\`, \`passes\`(유동성 필터 통과 여부; 데이터가 20세션 미만이면 \`null\`).
+  - \`latest_close\`: 최근 완료 일봉. \`date\`, \`open\`, \`high\`, \`low\`, \`close\`, \`prev_close\`, \`day_change_pct\`, \`source\`.
+  - \`toss_quote\`: 토스 시세. \`last\`, \`prev_close\`, \`change\`, \`change_pct\`, \`timestamp\`, \`currency\`. 토스가 가격을 주지 않았으면 \`null\`(예: BRK-B).
+  - \`mockinvest_quote\`: 모의투자 공개 피드 시세. \`last\`, \`prev_daily_close\`, \`change_pct\`. 없으면 \`null\`.
+  - \`signals\`: \`signal_date\`, \`picked_by.broad\` / \`picked_by.broad_combined\`(이 종목을 1순위로 고른 전략 목록), \`top_candidate_for.broad\` / \`.broad_combined\`(\`seat\`, \`rank\`, \`score\`; 상위 5개 안에 든 전략).
+  - \`personas\`: \`holding\`(현재 보유 페르소나: \`persona\`, \`name_kr\`, \`shares\`, \`entry_price\`), \`pending_orders\`(다음 세션 예정 주문: \`persona\`, \`type\`, \`signal_date\`), \`trades\`(리그 모의계좌 체결: \`persona\`, \`date\`, \`side\`, \`price\`, \`shares\`, \`reason\`).
+  - \`news_mentions\`: 뉴스보이 기사, 모의투자 뉴스·인기 뉴스·시장 브리핑에서 종목명(한국어 별칭 포함)이나 티커가 나온 항목. \`source\`(\`newsboy\` / \`mockinvest\` / \`mockinvest_brief\`), \`time\`, \`title\`, \`matched\`(일치한 이름), \`url\`, \`importance\`. 시간 내림차순. 뉴스보이 태그에만 이름이 있어도 포함되므로 단순 관련 기사일 수 있습니다. \`news_mention_count\`.
+  - \`disclosures\`: 모의투자 피드 공시. \`time\`, \`kind\`, \`text\`, \`important\`, \`url\`.
+
+## stocks_history.json
+- \`description\`, \`sessions\`(120).
+- \`markets.M\`: \`count\`, \`stocks[]\`.
+  - 포함 기준: 넓은 유니버스 신호의 1순위 또는 상위 후보, 리그 페르소나가 보유·예정·거래한 종목, 시장별 당일 상승·하락 상위 10종목.
+  - 각 항목: \`symbol\`, \`name_kr\`, \`reasons\`(\`signaled\`, \`persona\`, \`top_gainer\`, \`top_loser\`), \`bars\` = 열 형식(\`format=columns\`, \`columns\` = date, open, high, low, close, volume, \`rows\`).
 
 ## team.json
 - \`name\`, \`meeting_room\`.
@@ -298,3 +344,16 @@ Document에 다음 두 필드가 추가됩니다.
   - Markdown: Document.
   - TXT/YAML: \`path\`, \`modified_at\`, \`text\`.
 - CSV, JSON 등에 새로 추가된 일반 데이터도 자동으로 포함됩니다. 자격증명으로 보이는 파일, 원본 대량 가격 데이터, 소스 코드, 캐시는 제외됩니다.
+
+## analysts.json
+멀티 애널리스트 앙상블 종목 선정 결과(가상 모의투자 포워드 테스트 전용; 펀더멘털·밸류에이션은 시점 보존 데이터가 아니므로 과거 백테스트 성과를 주장하지 않음).
+
+| 필드 | 형식 | 설명 |
+|---|---|---|
+| available | boolean | 앙상블 산출물 존재 여부 |
+| config | object \| null | `analysts/config.json` (분석군 가중치, 합의 기준, probation 사이징 한도) |
+| markets | object | `us`, `kr`별 앙상블 결과 (`signal_date`, `liquidity`, `data_coverage`, `analyst_summary`, `qualified_count`, `candidates[]`) |
+| brief | Document \| null | `analysts/out/brief.md` 한국어 회의 브리핑 전문 |
+| readme | Document \| null | `analysts/README.md` 설계 및 오픈소스 크레딧 전문 |
+| forward_registry | array | `research/forward/ensemble_registry.csv` 포워드 테스트 등록 목록 |
+| forward_picks | object | `us`, `kr`별 `research/forward/ensemble_picks_{M}.csv` 일별 추천 기록 |
