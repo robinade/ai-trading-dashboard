@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { allFiles, ensure, peek, useFile, useStore } from '../lib/data';
+import { allFiles, ensure, isShard, peek, useFile, useStore } from '../lib/data';
 import { label } from '../lib/labels';
 import { plain } from '../lib/parse';
 import { useParam } from '../lib/router';
@@ -30,7 +30,7 @@ export function Search() {
     // Small files first, so results appear while the big ones are still on the way.
     void (async () => {
       const size = (f: string) => idx.data?.files?.find((x: { path?: string }) => x?.path === f)?.bytes ?? 0;
-      for (const f of allFiles().sort((a, b) => size(a) - size(b))) {
+      for (const f of allFiles().filter((f) => !isShard(f)).sort((a, b) => size(a) - size(b))) {
         if (stop) return;
         await ensure(f);
       }
@@ -38,7 +38,7 @@ export function Search() {
     return () => void (stop = true);
   }, [idx.status]);
 
-  const files = allFiles();
+  const files = allFiles().filter((f) => !isShard(f));
   const ready = files.filter((f) => peek(f).status === 'ready');
   const waiting = files.filter((f) => peek(f).status === 'loading' || peek(f).status === 'idle');
   const failed = files.filter((f) => peek(f).status === 'error');
