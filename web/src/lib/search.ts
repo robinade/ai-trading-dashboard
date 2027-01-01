@@ -1,3 +1,4 @@
+import { codeOf, isCode } from './stocks';
 import type { J } from './data';
 import { isDoc } from './data';
 import { mdSections } from './parse';
@@ -33,6 +34,8 @@ export function indexFile(file: string, data: J): Entry[] {
   const walk = (v: J, path: Path) => {
     if (isScalar(v)) return add(path, String(path.at(-1) ?? file), v === null ? '' : String(v), 2);
     if (isScalarList(v)) return add(path, String(path.at(-1) ?? file), v.join(', '), 2);
+    // Price tables hold thousands of number rows, so each table is one entry.
+    if (Array.isArray(v) && v.length > 20 && v.every(isScalarList)) return add(path, String(path.at(-1) ?? file), v.map((r) => r.join(' ')).join('; '), 0);
     if (Array.isArray(v)) return v.forEach((x, i) => walk(x, [...path, i]));
     const doc = isDoc(v);
     if (doc) {
@@ -84,9 +87,26 @@ export function pageFor(file: string, path: Path, data: J): string | null {
   const to = (p: Path, q?: Query) => href(p, q);
   switch (file) {
     case 'accounts.json':
-      return to(['accounts'], { m, a: a === 'team' ? 'team' : undefined });
+      return to(['accounts'], { m, a: a === 't5' ? 't5' : undefined });
     case 'signals.json':
-      return to(['signals'], { m, t: c === 'strategies' ? d : undefined });
+      if (path.includes('tier_candidates') || path.includes('policy')) return to(['candidates'], { m });
+      if (a === 'stock_universes') return to(['signals'], { m, u: d === 'broad_combined' ? d : undefined, t: path[4] === 'strategies' ? String(path[5]) : undefined });
+      return to(['signals'], { m, u: 'etf', t: c === 'strategies' ? d : undefined });
+    case 'stocks_history.json':
+    case 'stocks.json': {
+      if (a === 'policy' || path.includes('tier_candidates') || path.includes('rule_tiers')) return to(['candidates'], { m });
+      let at = data;
+      for (const k of path) {
+        at = at?.[k];
+        const code = [codeOf(k), codeOf(at?.symbol ?? at?.ticker ?? at?.code)].find(isCode);
+        if (code) return to(['stocks', code]);
+      }
+      return to(['stocks']);
+    }
+    case 'analysts.json': {
+      const code = codeOf(data?.[a]?.[b]?.[c]?.[d]?.symbol);
+      return isCode(code) ? to(['stocks', code]) : to(['candidates']);
+    }
     case 'decisions.json':
       return to(['meetings'], { tab: 'decisions' });
     case 'meetings.json': {
@@ -112,8 +132,9 @@ export function pageFor(file: string, path: Path, data: J): string | null {
     }
     case 'backtests.json':
       if (a === 'assumptions' || a === 'engine') return to(['backtests'], { tab: 'assumptions' });
-      if (c === 'strategies') return to(['backtests'], { m, tab: 'strategy', t: d, w: path.includes('holdout') ? 'holdout' : undefined, s: path.includes('stressed') ? 'stressed' : undefined });
-      return to(['backtests'], { m, tab: c === 'report' || c === 'data_meta' ? 'report' : undefined });
+      if (a === 'stock_universes') return to(['backtests'], { m, u: d === 'broad_combined' ? d : undefined, tab: path[4] === 'strategies' ? 'strategy' : undefined, t: path[4] === 'strategies' ? String(path[5]) : undefined, w: path.includes('holdout') ? 'holdout' : undefined, s: path.includes('stressed') ? 'stressed' : undefined });
+      if (c === 'strategies') return to(['backtests'], { m, u: 'etf', tab: 'strategy', t: d, w: path.includes('holdout') ? 'holdout' : undefined, s: path.includes('stressed') ? 'stressed' : undefined });
+      return to(['backtests'], { m, u: 'etf', tab: c === 'report' || c === 'data_meta' ? 'report' : undefined });
     case 'team.json':
       if (a === 'skills') return to(['team'], { tab: 'skills', s: data?.skills?.[Number(b)]?.slug });
       return to(['team'], { tab: a?.startsWith('protocol') ? 'protocol' : /skill|source_rep/.test(a ?? '') ? 'mapping' : undefined });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { allFiles, arr, BASE, indexEntry, KNOWN_FILES, recheck, REPO, useFile, useStore, type J } from '../lib/data';
+import { allFiles, arr, BASE, indexEntry, isShard, KNOWN_FILES, recheck, REPO, useFile, useStore, type J } from '../lib/data';
 import { bytes } from '../lib/format';
 import { hasLabel, label } from '../lib/labels';
 import { href, useParam, useRoute } from '../lib/router';
@@ -34,7 +34,7 @@ export function DataHome() {
                         const st = store.get(f);
                         return (
                           <tr key={f}>
-                            <th><a href={rawHref(f)}>{f}</a>{!KNOWN_FILES.includes(f) && f !== 'index.json' && <small> 새 파일</small>}</th>
+                            <th><a href={rawHref(f)}>{f}</a>{!KNOWN_FILES.includes(f) && !isShard(f) && f !== 'index.json' && <small> 새 파일</small>}</th>
                             <td className="wide">{e?.description ?? (hasLabel(f) ? label(f) : '설명이 아직 없는 파일')}</td>
                             <td className="r">{bytes(e?.bytes)}</td>
                             <td>{st?.status === 'ready' ? (st.from === 'cache' ? '저장본 사용(바뀐 것 없음)' : st.from === 'saved' ? '이전 사본 사용' : '새로 받음') : st?.status === 'error' ? '받지 못함' : st?.status === 'loading' ? '받는 중' : '아직 열지 않음'}</td>

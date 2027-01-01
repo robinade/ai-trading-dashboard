@@ -1,21 +1,24 @@
 import { obj, useFile } from '../lib/data';
-import { useParam } from '../lib/router';
+import { href, useParam } from '../lib/router';
 import { when } from '../lib/format';
 import { AccountView } from '../ui/AccountView';
 import { MARKETS, PageHead, Section, Seg, WithFile } from '../ui/bits';
+import { useStocksFile } from '../ui/names';
+import { TeamView } from '../ui/TeamView';
 import { Rest, Value } from '../ui/Value';
 import { Compare } from './Home';
 
 export function Accounts() {
   const s = useFile('accounts.json');
+  const policy = useStocksFile();
   const meta = useFile('meta.json');
   const live = useFile('live.json');
   const league = useFile('league.json');
-  const [a, setA] = useParam('a', 't5');
+  const [a, setA] = useParam('a', 'team');
   const [m, setM] = useParam('m', 'us');
   return (
     <>
-      <PageHead title="계좌">T5 기준 계좌는 정해진 규칙만 따르고, 팀 계좌는 회의 결정을 따릅니다. 둘 다 가상 자금입니다.</PageHead>
+      <PageHead title="계좌">팀 계좌는 회의 결정을 따르고, T5 기준 계좌는 정해진 규칙만 따릅니다. 둘 다 가상 자금입니다.</PageHead>
       <WithFile file="accounts.json" s={s}>
         {(d) => {
           const ids = Object.keys(obj(d)).filter((k) => obj(d[k]).markets && k !== 'latest_run');
@@ -23,6 +26,9 @@ export function Accounts() {
           const cc = m === 'kr' ? 'KRW' : 'USD';
           return (
             <>
+              {d.team && <Section title="팀 계좌" aside={<a href={href(['meetings'], { tab: 'decisions' })}>회의 결정</a>} data={d.team}>
+                <TeamView team={d.team} limit={policy.data?.policy?.tier_definitions?.probation?.max_total_probation_exposure_pct_of_equity} />
+              </Section>}
               <Section title="네 가지 기준으로 비교">
                 <Compare acc={d} meta={meta.data} live={live.data} league={league.data} />
               </Section>

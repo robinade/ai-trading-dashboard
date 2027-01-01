@@ -10,7 +10,7 @@ import { Archive } from '../ui/Archive';
 import { Empty, Fold, MARKETS, PageHead, Section, Seg, Stats, Status, Tabs, WithFile } from '../ui/bits';
 import { Chart, PALETTE, Spark } from '../ui/Chart';
 import { Doc } from '../ui/Markdown';
-import { useNames } from '../ui/names';
+import { stockHref, useNames } from '../ui/names';
 import { Table } from '../ui/Table';
 import { Rest, Value } from '../ui/Value';
 
@@ -315,7 +315,7 @@ function DataTab({ d, m }: { d: J; m: string }) {
     <>
       <Section title="종목별 재무 정보" data={f}>
         {f.look_ahead_warning && <p className="notice">{f.look_ahead_warning}</p>}
-        <Table rows={Object.values(obj(f.symbols))} hide={['shortName']} cols={[{ k: 'symbol', render: (r) => <>{names(r?.symbol ?? '')} <small>{r?.shortName}</small></>, wide: true }, 'sector', 'marketCap', 'trailingPE', 'forwardPE', 'priceToBook', 'returnOnEquity']} page={50} caption="재무 정보" />
+        <Table rows={Object.values(obj(f.symbols)).sort((a, b) => Number(!!a?.is_etf) - Number(!!b?.is_etf))} hide={['shortName']} cols={[{ k: 'symbol', render: (r) => <><a href={stockHref(r?.symbol ?? '')}>{names(r?.symbol ?? '')}</a> <small>{r?.shortName}</small></>, wide: true }, 'sector', 'marketCap', 'trailingPE', 'forwardPE', 'priceToBook', 'returnOnEquity']} page={50} caption="재무 정보" />
         <Rest data={f} shown={['look_ahead_warning', 'symbols']} title="수집 정보" />
       </Section>
       <Section title="가격 자료 정보" data={d.data_meta?.[m]}>

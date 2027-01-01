@@ -1,11 +1,12 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { allFiles, ensure, peek, useFile, useStore } from '../lib/data';
+import { allFiles, ensure, isShard, peek, useFile, useStore } from '../lib/data';
 import { label } from '../lib/labels';
 import { plain } from '../lib/parse';
 import { useParam } from '../lib/router';
 import { indexFile, pageFor, query, rawHref, type Entry } from '../lib/search';
 import { Empty, PageHead } from '../ui/bits';
-import { useCodes } from '../ui/names';
+import { findStocks } from '../lib/stocks';
+import { stockHref, useCodes, useStocks } from '../ui/names';
 
 const built = new Map<string, { data: unknown; entries: Entry[] }>();
 
@@ -13,6 +14,7 @@ export function Search() {
   const idx = useFile('index.json');
   useStore();
   const codes = useCodes();
+  const { stocks } = useStocks(true);
   const [q, setQ] = useParam('q', '');
   const [only, setOnly] = useParam('f', '');
   const [text, setText] = useState(q);
@@ -28,7 +30,7 @@ export function Search() {
     // Small files first, so results appear while the big ones are still on the way.
     void (async () => {
       const size = (f: string) => idx.data?.files?.find((x: { path?: string }) => x?.path === f)?.bytes ?? 0;
-      for (const f of allFiles().sort((a, b) => size(a) - size(b))) {
+      for (const f of allFiles().filter((f) => !isShard(f)).sort((a, b) => size(a) - size(b))) {
         if (stop) return;
         await ensure(f);
       }
@@ -36,7 +38,7 @@ export function Search() {
     return () => void (stop = true);
   }, [idx.status]);
 
-  const files = allFiles();
+  const files = allFiles().filter((f) => !isShard(f));
   const ready = files.filter((f) => peek(f).status === 'ready');
   const waiting = files.filter((f) => peek(f).status === 'loading' || peek(f).status === 'idle');
   const failed = files.filter((f) => peek(f).status === 'error');
@@ -54,6 +56,7 @@ export function Search() {
       .sort((a, b) => (b.hits[0].weight - a.hits[0].weight) || a.hits.length - b.hits.length);
   }, [dq, ready.join(), codes]);
   const total = groups.reduce((a, g) => a + g.hits.length, 0);
+  const companies = dq.trim() ? findStocks([...stocks.values()], dq).slice(0, 12) : [];
   const terms = dq.toLowerCase().split(/\s+/).filter(Boolean).flatMap((t) => [t, ...codes(t)]);
 
   return (
@@ -67,6 +70,12 @@ export function Search() {
         {waiting.length > 0 && `아직 불러오는 중: ${waiting.map(label).join(', ')}. `}
         {failed.length > 0 && `불러오지 못함: ${failed.join(', ')}.`}
       </p>
+      {companies.length > 0 && (
+        <section className="section">
+          <div className="section-head"><h2>종목 화면</h2></div>
+          <ul className="links">{companies.map((s) => <li key={s.code}><a href={stockHref(s.code)}>{s.name}</a> <small>{s.code}</small></li>)}</ul>
+        </section>
+      )}
       {groups.length > 1 && (
         <div className="tools">
           <label>
@@ -78,7 +87,7 @@ export function Search() {
           </label>
         </div>
       )}
-      {q && !groups.length && !waiting.length && <Empty>찾는 내용이 없습니다. 더 짧은 단어로 찾아 보세요.</Empty>}
+      {q && !groups.length && !companies.length && !waiting.length && <Empty>찾는 내용이 없습니다. 더 짧은 단어로 찾아 보세요.</Empty>}
       {groups.filter((g) => !only || g.f === only || !groups.some((x) => x.f === only)).map((g) => {
         const n = more[g.f] ?? (only ? 40 : 6);
         const data = peek(g.f).data;

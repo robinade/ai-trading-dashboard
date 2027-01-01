@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { mergeShards } from './shards';
 
 export type J = any;
 
@@ -10,6 +11,7 @@ const RECHECK_MS = 5 * 60 * 1000;
 export const KNOWN_FILES = [
   'meta.json', 'accounts.json', 'signals.json', 'decisions.json', 'meetings.json', 'league.json',
   'learning.json', 'live.json', 'backtests.json', 'team.json', 'docs.json', 'extras.json',
+  'stocks.json', 'stocks_history.json', 'analysts.json',
 ];
 
 export interface FileState {
@@ -133,6 +135,47 @@ export function indexEntry(name: string): J | undefined {
   return Array.isArray(files) ? files.find((f: J) => f?.path === name) : undefined;
 }
 
+const SPLIT = 'backtests.json';
+const SPLIT_INDEX = 'backtests/index.json';
+/** Pieces of a larger file. They are read through the file they belong to. */
+export const isShard = (name: string) => name.startsWith('backtests/');
+
+/**
+ * Reads the shards listed in backtests/index.json and merges them. Every shard has to match the index, because a push in
+ * progress can leave shards of two exports side by side. Resolves to null when no shards are published.
+ */
+async function loadShards(onBytes: (got: number, total: number) => void, fresh = ''): Promise<{ data: J; sha: string; from: FileState['from'] } | null> {
+  let offline = false;
+  const index = await download(BASE + SPLIT_INDEX + fresh).then((r) => r.text).catch(async (e) => {
+    if (/\b404\b/.test(message(e))) return null;
+    const old = await savedCopy(SPLIT_INDEX);
+    if (!old) throw e;
+    offline = true;
+    return old;
+  });
+  if (!index) return null;
+  const list = JSON.parse(index);
+  if (!Array.isArray(list.shards) || !list.shards.length) return null;
+  const total = list.shards.reduce((a: number, s: J) => a + (s.bytes ?? 0), 0);
+  const got = new Map<string, number>();
+  const seen = (path: string, n: number) => (got.set(path, n), onBytes([...got.values()].reduce((a, b) => a + b, 0), total));
+  let hits = 0;
+  const shards = await Promise.all(list.shards.map(async (s: J) => {
+    const hit = await savedCopy(s.path, s.sha256);
+    if (hit) hits++;
+    let r = hit ? { text: hit, sha: s.sha256 } : await download(BASE + s.path, (n) => seen(s.path, n));
+    if (r.sha && r.sha !== s.sha256) r = await download(`${BASE}${s.path}?v=${String(s.sha256).slice(0, 12)}`);
+    if (r.sha && r.sha !== s.sha256) throw new Error(`Checksum mismatch: ${s.path}`);
+    seen(s.path, s.bytes ?? 0);
+    const shard = JSON.parse(r.text);
+    if (shard.format !== list.format || shard.source_sha256 !== list.source?.sha256) throw new Error(`Snapshot mismatch: ${s.path}`);
+    if (!hit && r.sha) await saveCopy(s.path, r.sha, r.text);
+    return shard;
+  }));
+  if (!offline) await saveCopy(SPLIT_INDEX, String(list.source?.sha256 ?? 'none'), index);
+  return { data: mergeShards(shards), sha: String(list.source?.sha256 ?? ''), from: offline ? 'saved' : hits === shards.length ? 'cache' : 'network' };
+}
+
 async function loadData(name: string) {
   if (!store.has('index.json') || store.get('index.json')?.status === 'loading') await ensure('index.json');
   const entry = indexEntry(name);
@@ -141,6 +184,21 @@ async function loadData(name: string) {
   const isJson = name.endsWith('.json');
   const parse = (t: string) => (isJson ? JSON.parse(t) : t);
   try {
+    if (name === SPLIT) {
+      const step = (got: number, total: number) => {
+        if (!prev?.data) set(name, { status: 'loading', got, total });
+      };
+      const whole = await loadShards(step).catch(() => loadShards(step, `?t=${Date.now()}`)).catch((e) => {
+        // A shard that stays missing means there is no complete set, so the last single file is the best copy left.
+        if (/\b404\b/.test(message(e))) return null;
+        throw e;
+      });
+      if (whole) {
+        loadedSha.set(name, whole.sha);
+        set(name, { status: 'ready', data: whole.data, from: whole.from });
+        return;
+      }
+    }
     if (want) {
       const hit = await savedCopy(name, want);
       if (hit) {
@@ -190,6 +248,9 @@ export function useFile(name: string, enabled = true): FileState {
   }, [name, enabled]);
   return s;
 }
+
+/** True once a request has shown that the file is not published, as opposed to a network failure. */
+export const isMissing = (s: FileState) => s.status === 'error' && /\b404\b/.test(s.error ?? '');
 
 export function useStore(): Map<string, FileState> {
   useSyncExternalStore(subscribe, () => [...store.values()].filter((s) => s.status === 'ready').length);

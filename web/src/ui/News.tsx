@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { arr, type J } from '../lib/data';
 import { enumText, when } from '../lib/format';
 import { plain } from '../lib/parse';
+import { mentions } from '../lib/stocks';
+import { stockHref, useNames, useNews } from './names';
 import { Seg } from './bits';
 import { Rest } from './Value';
 
@@ -16,21 +18,25 @@ export interface NewsItem {
   tags: string[];
   category?: string;
   from: string;
+  /** Codes of the companies this item is about. */
+  stocks: string[];
   raw: J;
 }
 
+/** Same headline, whatever quotation marks and spacing the feed used. */
+export const titleKey = (t: J) => String(t ?? '').replace(/[\s"'”“‘’…]/g, '');
+
 /** The two feeds describe the same Newsboy articles, so items are merged by title. */
-export function mergeNews(live: J): NewsItem[] {
+export function mergeNews(live: J, companies: [code: string, name: string][] = []): NewsItem[] {
   const m = new Map<string, NewsItem>();
-  const key = (t: J) => String(t ?? '').replace(/[\s"'”“‘’…]/g, '');
   for (const a of [...arr(live?.mockinvest?.hot_news), ...arr(live?.mockinvest?.news)]) {
-    const k = key(a?.title);
+    const k = titleKey(a?.title);
     if (!a || m.has(k)) continue;
-    m.set(k, { id: String(a.id ?? k), title: String(a.title ?? '제목 없음'), time: String(a.time ?? ''), url: a.url, text: a.summary, importance: Number(a.importance ?? 0), importanceLabel: a.importance_label, tags: arr(a.related).map(String), category: a.category, from: '모의투자 사이트', raw: a });
+    m.set(k, { id: String(a.id ?? k), title: String(a.title ?? '제목 없음'), time: String(a.time ?? ''), url: a.url, text: a.summary, importance: Number(a.importance ?? 0), importanceLabel: a.importance_label, tags: arr(a.related).map(String), category: a.category, from: '모의투자 사이트', stocks: [], raw: a });
   }
   for (const a of arr(live?.newsboy?.articles)) {
     if (!a) continue;
-    const k = key(a.title);
+    const k = titleKey(a.title);
     const old = m.get(k);
     if (old) {
       old.tags = [...new Set([...old.tags, ...arr(a.tags).map(String)])];
@@ -39,14 +45,16 @@ export function mergeNews(live: J): NewsItem[] {
       if (!old.text) old.text = a.snippet;
       continue;
     }
-    m.set(k, { id: String(a.content_id ?? k), title: String(a.title ?? '제목 없음'), time: String(a.published_at ?? ''), text: a.snippet, importance: 0, tags: arr(a.tags).map(String), from: '뉴스보이', raw: a });
+    m.set(k, { id: String(a.content_id ?? k), title: String(a.title ?? '제목 없음'), time: String(a.published_at ?? ''), text: a.snippet, importance: 0, tags: arr(a.tags).map(String), from: '뉴스보이', stocks: [], raw: a });
   }
+  for (const x of m.values()) x.stocks = mentions(x, companies);
   return [...m.values()].sort((a, b) => b.time.slice(0, 16).localeCompare(a.time.slice(0, 16)));
 }
 
 const clean = (s: string) => plain(s.replace(/^#+\s*/, '').replace(/#{2,}\s*/g, ' ')).replace(/\s+/g, ' ');
 
 export function NewsRow({ x, full, onTag }: { x: NewsItem; full?: boolean; onTag?: (t: string) => void }) {
+  const names = useNames();
   const known = ['id', 'content_id', 'title', 'time', 'published_at', 'url', 'summary', 'snippet', 'importance', 'importance_label', 'related', 'tags', 'category'];
   return (
     <li className={`news imp-${x.importance}`}>
@@ -65,6 +73,7 @@ export function NewsRow({ x, full, onTag }: { x: NewsItem; full?: boolean; onTag
         {x.importanceLabel && <span className={x.importance >= 3 ? 'strong' : ''}>중요도 {x.importanceLabel}</span>}
         {x.category && <span>{enumText(x.category)}</span>}
         <span>{x.from}</span>
+        {x.stocks.map((c) => <a key={c} href={stockHref(c)}>{names(c).replace(/ \([^()]*\)$/, '')}</a>)}
         {full &&
           x.tags.map((t) => (
             <button key={t} className="link" onClick={() => onTag?.(t)}>
@@ -77,11 +86,12 @@ export function NewsRow({ x, full, onTag }: { x: NewsItem; full?: boolean; onTag
   );
 }
 
-export function NewsBrowser({ live }: { live: J }) {
-  const all = useMemo(() => mergeNews(live), [live]);
+export function NewsBrowser() {
+  const all = useNews();
   const [imp, setImp] = useState('0');
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
+  const [own, setOwn] = useState('0');
   const [n, setN] = useState(30);
   const cats = [...new Set(all.map((x) => x.category ?? ''))].filter(Boolean);
   const t = q.trim().toLowerCase();
@@ -89,11 +99,13 @@ export function NewsBrowser({ live }: { live: J }) {
     (x) =>
       (imp === '0' || (imp === 'x' ? x.importance === 0 : x.importance >= Number(imp))) &&
       (!cat || x.category === cat) &&
+      (own === '0' || x.stocks.length > 0) &&
       (!t || `${x.title} ${x.text ?? ''} ${x.tags.map((g) => `${g} ${enumText(g)}`).join(' ')}`.toLowerCase().includes(t)),
   );
   return (
     <>
       <div className="tools">
+        <Seg label="대상" value={own} onChange={setOwn} options={[['0', '모든 뉴스'], ['1', '개별 기업 뉴스']]} />
         <Seg label="중요도" value={imp} onChange={setImp} options={[['0', '전체'], ['3', '아주 큼'], ['2', '큼 이상'], ['x', '중요도 없음']]} />
         <label>
           분류{' '}
