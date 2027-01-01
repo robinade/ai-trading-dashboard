@@ -34,6 +34,7 @@
 | stocks.json | 개별 종목 전체(미국 S&P 500+나스닥100 518개, 한국 KOSPI 200+KOSDAQ 150 350개) 최신 현황 |
 | stocks_history.json | 신호가 났거나 페르소나가 보유·거래했거나 상승·하락 상위인 개별 종목의 최근 120세션 일봉 |
 | analysts.json | 멀티 애널리스트 앙상블(기술·펀더멘털·밸류에이션·페르소나·뉴스)의 미국·한국 상위 후보, 커버리지, 수습 티어 한도, 회의 브리핑 |
+| brain.json | 팀 뇌(brain/) 기억 저장소: 목록, 사용법, 노트 전체, 검토 대기 초안, 검사 결과. 1,800,000바이트 이하 |
 
 ## 공통 형식
 
@@ -487,3 +488,18 @@ async function loadBacktests() {
 | readme | Document \| null | `analysts/README.md` 설계 및 오픈소스 크레딧 전문 |
 | forward_registry | array | `research/forward/ensemble_registry.csv` 포워드 테스트 등록 목록 |
 | forward_picks | object | `us`, `kr`별 `research/forward/ensemble_picks_{M}.csv` 일별 추천 기록 |
+
+## brain.json
+팀 뇌 기억 저장소(2027-01-01 추가). `brain/`의 마크다운 노트를 그대로 담습니다. 노트는 Obsidian 호환이며 `[[폴더/파일]]` 위키링크로 서로 연결됩니다. 1,800,000바이트를 넘으면 내보내기가 실패합니다.
+
+| 필드 | 형식 | 설명 |
+|---|---|---|
+| available | boolean | brain/ 노트가 있으면 true |
+| description | string | 팀 뇌 설명 |
+| index | Document \| null | `brain/index.md` (자동 생성 목록) |
+| readme | Document \| null | `brain/README.md` (루프 설명, brainmaxxing 출처) |
+| counts | object | 구역별 노트 수 (`principles`, `lessons`, `traders`, `markets`, `mistakes`, `plans`, `inbox`, `root`=README) |
+| notes | array | 노트. 각 항목: `id`(brain/ 기준 경로, .md 제외), `path`, `section`, `title`, `date`, `source`, `core`, `warning_active`, `symbols`, `sectors`, `links`(위키링크 대상), `modified_at`, `markdown` |
+| inbox | array | `brain/inbox/`의 검토 대기 초안(reflect/meditate/ruminate). notes와 같은 형식 |
+| brief_summary | string \| null | `paper/meeting_brief.md`의 `<!-- BRAIN_START -->` ~ `<!-- BRAIN_END -->` 사이 "팀 뇌 요약" |
+| validation | object \| null | `broken_links`(`note`, `link`), `missing_meta`(`note`, `missing`), `ok` |
